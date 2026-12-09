@@ -1,0 +1,3 @@
+# Development instructions
+
+Read README.md, docs/HARDWARE.md, docs/ARCHITECTURE.md and CHANGELOG.md before changing code. Preserve the v0.5 hardware-tested baseline, native WLED operation, existing layout storage and the simple sparse mapping engine. Run the existing tests. The current next feature is the optional Effect Laboratory; discover capabilities from the actual controller, avoid invented API assumptions and don't implement an alternative renderer unless explicitly requested. Do not modify real controllers without explicit user action. Keep controller configuration backups and real network information out of source control. Distinguish observed hardware facts, simulated tests and hypotheses. New firmware versions require separate validation.

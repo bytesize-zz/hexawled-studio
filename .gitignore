@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+.venv/
+node_modules/
+.env
+.env.*
+backups/
+cfg.json
+presets.json
+ledmap*.json
+hexawled-layout*.json
+hexawled-wled-settings*.json
+*.log
+.DS_Store
