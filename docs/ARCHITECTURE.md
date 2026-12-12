@@ -1,10 +1,12 @@
 # Architecture and roadmap
 
-- `geometry.js`: pure layout, orientation, overlap detection, migration, sparse mapping.
+- `geometry.js`: pure layout, orientation, overlap detection, shared-edge detection, migration, sparse mapping.
 - `app.js`, `index.html`: local wizard, browser storage, diagnostics and deployment controls.
 - `server.py`: loopback-only HTTP server and private IPv4 relay. No external dependencies.
 - `deploy.py`: WLED 16.0.1-specific upload, backup, readback, recovery and diagnostics.
-- `test.js`, `test_deploy.py`: layout invariants and simulated deployment tests.
+- `gradient.js`: physical-space gradient sampling shared by the preview and both diagnostic address paths.
+- `validation.js` and `mapping_validation.py`: Mapping Validation UI and bounded DDP realtime diagnostics for WLED 16.0.1.
+- `test.js`, `test_deploy.py`, `test_mapping_validation.py`: layout invariants, the sanitized 18-panel fixture and simulated controller tests.
 
 ## Design principles
 

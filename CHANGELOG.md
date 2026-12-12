@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Added Mapping Validation with raw single-zone, shared-edge and rotation checks, plus horizontal, vertical, diagonal and radial gradients. Temporary DDP output returns control to WLED after each test.
+- Detect all shared edges from panel positions and show connector, RGBIC zone, physical address, matrix coordinates and electrical link status for each pair.
+- Audited the saved 18-panel layout and added geometry and controller simulations. The existing map algorithm, layout calibration and deployment engine are preserved. The 18-panel wall passed shared-edge and rotation checks.
+
+- Calculate gradients from physical zone coordinates, preview per-zone RGB in Studio, and compare explicit 1D physical and 2D virtual addressing. Correct double dimming and test identical rendered buffers across sparse gaps and packet batches. Wall acceptance of the revised gradients is pending.
+
+- Hold spatial gradients for photography, replace them when another pattern is selected, and restore WLED control with Stop.
+
 ## v0.5 public preview
 - Prepared original working v0.5 for public distribution: removed author-specific controller address, require explicit controller address for API operations, refreshed documentation and contribution guidance.
 - Corrected new-project default RGBIC progression to clockwise to match reported port 3 → port 2 observation; existing saved layouts remain unchanged. Added connector-order regression assertions.

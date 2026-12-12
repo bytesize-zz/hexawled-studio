@@ -10,3 +10,157 @@ assert.throws(()=>H.layout({input:4,links:[{port:1,edge:4}]}));const base={input
 
 // Hardware observation: front-view ports 3, 2, 1, 0, 5, 4.
 for(let input=0;input<6;input++){assert.deepEqual(Array.from({length:6},(_,z)=>H.mod(input-H.mod(input+3+z))),[3,2,1,0,5,4]);}
+
+const crypto = require('node:crypto');
+const installation = require('./fixtures/installation-18.json');
+const fixtureMatrix = H.map(installation);
+const fixtureLinks = H.edgeAdjacencies(installation);
+assert.equal(fixtureMatrix.width,24);
+assert.equal(fixtureMatrix.height,41);
+assert.equal(fixtureMatrix.map.filter(id=>id===-1).length,876);
+assert.equal(fixtureLinks.length,21);
+assert.equal(fixtureLinks.filter(link=>link.electrical).length,17);
+const expectedShared = [
+  [{panel:5,edge:1,connector:3,zone:0,address:24,x:8,y:19},
+   {panel:7,edge:4,connector:1,zone:2,address:38,x:9,y:18}],
+  [{panel:7,edge:2,connector:3,zone:0,address:36,x:11,y:18},
+   {panel:9,edge:5,connector:1,zone:2,address:50,x:12,y:19}],
+];
+for(const [first,second] of expectedShared){
+  assert.deepEqual(fixtureLinks.find(e=>e.first.panel===first.panel&&e.second.panel===second.panel),
+    {first,second,electrical:false});
+}
+assert.equal(H.migrate(installation),installation);
+const legacyCalibration = {...installation,direction:-1,verified:true};
+assert.equal(H.migrate(legacyCalibration),legacyCalibration);
+assert.equal(H.zonePort(legacyCalibration,legacyCalibration.input,1),4);
+
+for(let input=0;input<6;input++)for(let zoneOffset=0;zoneOffset<6;zoneOffset++){
+  for(const direction of [1,-1])for(let zone=0;zone<6;zone++){
+    const calibration={zoneOffset,direction};
+    const port=H.zonePort(calibration,input,zone);
+    assert.equal(port,H.mod(-zoneOffset-direction*zone));
+    assert.equal(H.portZone(calibration,port),zone);
+  }
+}
+
+function assertGeometry(s){
+  const panels=H.layout(s), matrix=H.map(s), edges=H.edgeAdjacencies(s);
+  assert.equal(new Set(edges.map(({first,second})=>[first.panel,second.panel].join(','))).size,edges.length);
+  assert.equal(edges.filter(e=>e.electrical).length,panels.length-1);
+  assert.deepEqual(matrix.map.filter(i=>i>=0).sort((a,b)=>a-b),panels.flatMap((_,i)=>[0,1,2,3,4,5].map(z=>i*6+z)));
+  assert.ok(matrix.map.includes(-1));
+  for(const [index,panel] of panels.entries()){
+    for(let zone=0;zone<6;zone++){
+      const port=H.zonePort(s,panel.input,zone);
+      assert.equal(H.portZone(s,port),zone);
+      assert.equal(H.edgePort(panel.input,H.zoneEdge(s,panel.input,zone)),port);
+      assert.equal(H.portEdge(panel.input,port),H.zoneEdge(s,panel.input,zone));
+    }
+    for(let port=0;port<6;port++)assert.equal(H.zonePort(s,panel.input,H.portZone(s,port)),port);
+    if(index)assert.ok(edges.find(e=>e.electrical&&e.first.panel===index&&e.second.panel===index+1
+      &&e.first.connector===s.links[index-1].port&&e.second.connector===0));
+  }
+  for(const {first,second} of edges){
+    assert.equal(first.edge,H.mod(second.edge+3));
+    let [dx,dy]=H.D[first.edge];
+    if(s.flat)[dx,dy]=[(dx-dy)/2,(dx+3*dy)/2];
+    if(s.aspect){dx*=s.flat?3:2;dy*=s.flat?2:3;}
+    assert.equal(second.x-first.x,dx || 0);
+    assert.equal(second.y-first.y,dy || 0);
+    for(const end of [first,second]){
+      assert.equal(matrix.map[end.y*matrix.width+end.x],end.address);
+      assert.equal(end.address,6*(end.panel-1)+end.zone);
+    }
+    for(const rear of [false,true]){
+      const [x,y]=H.viewCenter(panels[first.panel-1],s.flat,rear);
+      const [u,v]=H.viewCenter(panels[second.panel-1],s.flat,rear);
+      const radius=Math.sqrt(3)*50;
+      const a=H.viewEdge(x,y,first.edge,radius,s.flat,rear);
+      const b=H.viewEdge(u,v,second.edge,radius,s.flat,rear);
+      assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1])<1e-8);
+      const front=H.viewEdge(...H.viewCenter(panels[first.panel-1],s.flat,false),first.edge,radius,s.flat,false);
+      assert.ok(Math.hypot((rear?-a[0]:a[0])-front[0],a[1]-front[1])<1e-8);
+    }
+  }
+}
+
+for(const flat of [false,true])for(const aspect of [false,true])for(const direction of [1,-1]){
+  for(let turn=0;turn<6;turn++){
+    const rotated={...installation,flat,aspect,direction,input:H.mod(installation.input+turn),
+      links:installation.links.map(l=>({...l,edge:H.mod(l.edge+turn)}))};
+    assertGeometry(rotated);
+    assert.equal(H.edgeAdjacencies(rotated).length,21);
+  }
+}
+
+// Three mutually adjacent panels form a triangle. Current flows from 1 to 2 to 3.
+const triangle={...installation,flat:false,input:3,links:[{port:3,edge:0},{port:1,edge:2}]};
+const triangleEdges=H.edgeAdjacencies(triangle);
+assert.equal(triangleEdges.length,3);
+assert.equal(triangleEdges.filter(e=>e.electrical).length,2);
+assert.ok(triangleEdges.some(e=>e.first.panel===1&&e.second.panel===3&&!e.electrical));
+assertGeometry(triangle);
+for(const flat of [false,true]){
+  const cornerCenters=[{x:0,y:0,input:3},{x:0,y:4/3,input:0}];
+  const a=H.viewCenter(cornerCenters[0],flat,false), b=H.viewCenter(cornerCenters[1],flat,false);
+  // Center separation is two circumradii along the same vertex axis.
+  assert.ok(Math.abs(Math.hypot(b[0]-a[0],b[1]-a[1])-200)<1e-8);
+  assert.deepEqual(H.edgeAdjacencies({...triangle,flat},cornerCenters),[]);
+}
+const ring={...installation,flat:false,input:5,links:[{port:3,edge:2},
+  ...[3,4,5,0].map(edge=>({port:2,edge}))]};
+assert.ok(H.D.every(([dx,dy])=>H.layout(ring).some(p=>p.x===1+dx&&p.y===1+dy)));
+assert.ok(H.layout(ring).every(p=>p.x!==1||p.y!==1));
+assert.equal(H.edgeAdjacencies(ring).length,6);
+assertGeometry(ring);
+const full={...installation,links:[...installation.links]};
+while(full.links.length<19){
+  const panels=H.layout(full), last=panels.at(-1);
+  const port=[1,2,3,4,5].find(p=>{
+    const [dx,dy]=H.D[H.portEdge(last.input,p)];
+    return !panels.some(panel=>panel.x===last.x+dx&&panel.y===last.y+dy);
+  });
+  assert.ok(port);
+  full.links.push({port,edge:H.portEdge(last.input,port)});
+}
+for(const flat of [false,true])assertGeometry({...full,flat});
+const savedMapHash=crypto.createHash('sha256').update(JSON.stringify(fixtureMatrix)).digest('hex');
+assert.equal(savedMapHash,'c1d39dfe43dce4822187638b9503f7bc09c207552ea6744e3fab405115d1c5bb');
+assert.deepEqual(H.map(H.migrate(legacyCalibration)),H.map(legacyCalibration));
+console.log('Mapping Validation geometry regressions passed');
+
+const Gradient = require('./gradient.js');
+for(const flat of [false,true]){
+  const project={...installation,flat,aspect:false};
+  const panels=H.layout(project);
+  const compact=H.map(project), corrected=H.map({...project,aspect:true});
+  for(const pattern of ['horizontal','vertical','diagonal','radial']){
+    const rows=Gradient.sample(project,panels,compact,pattern);
+    const aspectRows=Gradient.sample({...project,aspect:true},panels,corrected,pattern);
+    assert.equal(rows.length,108);
+    assert.deepEqual(rows.map(z=>z.rgb),aspectRows.map(z=>z.rgb));
+    assert.deepEqual(rows.map(z=>[z.physicalX,z.physicalY]),aspectRows.map(z=>[z.physicalX,z.physicalY]));
+    assert.ok(rows.some(({column,row},i)=>column!==aspectRows[i].column||row!==aspectRows[i].row));
+    for(const z of rows){
+      assert.equal(compact.map[z.row*compact.width+z.column],z.address);
+      assert.ok(z.rgb.every(c=>Number.isInteger(c)&&c>=0&&c<=25));
+    }
+  }
+  for(const [pattern,coordinate] of [['horizontal','physicalX'],['vertical','physicalY']]){
+    const rows=Gradient.sample(project,panels,compact,pattern);
+    const sorted=rows.slice().sort((a,b)=>a[coordinate]-b[coordinate]);
+    assert.deepEqual(sorted.at(0).rgb,[25,0,0]);
+    assert.deepEqual(sorted.at(-1).rgb,[0,0,25]);
+  }
+  const swapped={...compact,map:compact.map.slice().reverse()};
+  assert.deepEqual(Gradient.sample(project,panels,compact,'diagonal').map(z=>z.rgb),
+    Gradient.sample(project,panels,swapped,'diagonal').map(z=>z.rgb));
+}
+const diagonal=Gradient.sample(installation,H.layout(installation),fixtureMatrix,'diagonal');
+const oldDiagonal=diagonal.map(({column,row})=>{
+  const t=(column+row)/(fixtureMatrix.width+fixtureMatrix.height-2);
+  return [Math.max(0,1-2*t),1-Math.abs(2*t-1),Math.max(0,2*t-1)].map(c=>Math.round(25*c));
+});
+assert.ok(diagonal.filter((z,i)=>z.rgb.some((c,j)=>c!==oldDiagonal[i][j])).length>80);
+console.log('Physical gradient sampling and aspect invariance passed');

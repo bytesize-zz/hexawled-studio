@@ -1,0 +1,308 @@
+import copy
+import json
+import math
+import struct
+import unittest
+from threading import Event
+from unittest.mock import patch
+
+import mapping_validation as validation
+import server
+
+MAP = {'width': 3, 'height': 3, 'map': [5, -1, 2, 1, -1, 4, 3, -1, 0]}
+BLACK = (0, 0, 0)
+TARGET = [[25, 0, 0], [10, 15, 0], [0, 20, 5], [0, 1, 24], [0, 0, 25], [2, 23, 0]]
+
+
+def receive_frame(packets, length):
+    """Reconstruct the WLED frame buffer from RGB byte offsets."""
+    frame = bytearray(length * 3)
+    written = set()
+    for packet in packets:
+        _, _, _, _, offset, size = struct.unpack('!BBBBIH', packet[:10])
+        assert len(packet) == 10 + size and not offset % 3 and not size % 3
+        assert offset + size <= len(frame)
+        indices = set(range(offset, offset + size))
+        assert not written & indices
+        written.update(indices)
+        frame[offset:offset + size] = packet[10:]
+    assert len(written) == len(frame)
+    return bytes(frame)
+
+
+def apply_wled_map(frame, m, n):
+    physical = bytearray(n * 3)
+    for logical, address in enumerate(m['map']):
+        if address != -1:
+            physical[address * 3:address * 3 + 3] = frame[logical * 3:logical * 3 + 3]
+    return bytes(physical)
+
+
+class FakeController:
+    ip = '192.0.2.1'
+
+    def __init__(self):
+        self.info = {'ver': '16.0.1', 'arch': 'esp32', 'deviceId': 'test', 'live': False,
+                     'liveseg': -1, 'lm': '', 'leds': {'count': 9, 'matrix': {'w': 3, 'h': 3}}}
+        self.cfg = {
+            'hw': {'led': {
+                'ins': [{'start': 0, 'len': 6, 'type': 22, 'pin': [16], 'rev': False, 'skip': 0}],
+                'matrix': {'panels': [dict(b=False, r=False, v=False, s=False, x=0, y=0, w=3, h=3)]},
+            }},
+            'if': {'live': {'en': True, 'mso': False, 'maxbri': False, 'offset': 0,
+                            'dmx': {'addr': 1}, 'timeout': 25, 'rlm': False, 'no-gc': True}},
+            'light': {'scale-bri': 100, 'gc': {'bri': 1, 'col': 2.2, 'val': 2.2}},
+        }
+        self.runtime = {'on': True, 'bri': 80, 'ledmap': 0, 'lor': 2, 'ps': 5,
+                        'seg': [{'id': 0, 'fx': 28, 'frz': False}], 'pl': -1}
+        self.map = copy.deepcopy(MAP)
+        self.compact_map = True
+        self.writes = []
+        self.frames = []
+
+    def get(self, path):
+        return copy.deepcopy({'/json/info': self.info, '/json/state': self.runtime,
+                              '/json/cfg': self.cfg}[path])
+
+    def req(self, path):
+        assert path == '/edit?func=download&path=/ledmap.json'
+        separators = (',', ':') if self.compact_map else None
+        return json.dumps(self.map, separators=separators).encode()
+
+    def state(self, change):
+        self.writes.append(change)
+        if 'lor' in change:
+            self.runtime['lor'] = change['lor']
+        if change.get('live') is False:
+            self.info.update(live=False, lm='')
+
+    def receive(self, ip, packets):
+        assert ip == self.ip and self.runtime['lor'] == 0
+        # Whole-strip DDP writes absolute indices without rendering segments.
+        length = sum(len(p) - 10 for p in packets) // 3
+        self.frames.append(receive_frame(packets, length))
+        self.info.update(live=True, lm='DDP')
+
+    def installation(self):
+        self.info['leds'] = {'count': self.cfg['hw']['led']['ins'][0]['len']}
+        self.cfg['hw']['led'].pop('matrix', None)
+        self.cfg['if']['live']['rlm'] = False
+
+    def operation(self, m):
+        self.info['leds'] = {'count': m['width'] * m['height'],
+                             'matrix': {'w': m['width'], 'h': m['height']}}
+        self.cfg['hw']['led']['matrix'] = {'panels': [
+            dict(b=False, r=False, v=False, s=False, x=0, y=0, w=m['width'], h=m['height'])]}
+        self.cfg['if']['live']['rlm'] = True
+        self.map = copy.deepcopy(m)
+
+    def run(self, **body):
+        return validation.run(self, {'map': MAP, **body}, self.receive, pause=lambda _: None)
+
+
+class MappingValidationTests(unittest.TestCase):
+    def setUp(self):
+        self.controller = FakeController()
+
+    def test_ddp_header_offsets_and_last_push(self):
+        pixels = [(0, 25, 0)] * 984
+        packets = list(validation.ddp_packets(pixels))
+        self.assertEqual(len(packets), 3)
+        for i, packet in enumerate(packets):
+            flags, seq, kind, destination, offset, length = struct.unpack('!BBBBIH', packet[:10])
+            self.assertEqual(flags, 0x41 if i == 2 else 0x40)
+            self.assertEqual((seq, kind, destination, offset, length),
+                             (0, 0x0B, 1, i * 1440, len(packet) - 10))
+        self.assertEqual(b''.join(p[10:] for p in packets), bytes((0, 25, 0)) * 984)
+
+    def test_raw_pair_and_restore(self):
+        c = self.controller
+        before = copy.deepcopy(c.runtime)
+        self.assertEqual(c.run(addresses=[2, 4]), 'Raw physical addresses')
+        self.assertEqual(c.frames[0], bytes((0, 0, 0) * 2 + (0, 25, 0)
+                                           + (0, 0, 0) + (0, 25, 0) + (0, 0, 0)))
+        self.assertEqual(c.runtime, before)
+        self.assertEqual(c.writes, [{'lor': 0, 'udpn': {'nn': True}},
+                                    {'live': False, 'udpn': {'nn': True}},
+                                    {'lor': 2, 'udpn': {'nn': True}}])
+
+    def test_sequence_uses_one_realtime_window(self):
+        c = self.controller
+        order = [4, 3, 2, 1, 0, 5]
+        c.run(rotation=order)
+        self.assertEqual(len(c.frames), 24)
+        for frame, address in zip(c.frames[::4], order):
+            self.assertEqual(frame.index(25), address * 3 + 1)
+            self.assertEqual(frame.count(25), 1)
+        self.assertEqual(len(c.writes), 3)
+
+    def test_raw_and_matrix_paths_match_across_packet_boundaries(self):
+        c = self.controller
+        # Occupied cells span all three DDP packets, with holes between cells.
+        n = 108
+        cells = [-1] * 984
+        for address in range(n):
+            cells[(address * 7) % n * 9 + 12] = address
+        m = {'width': 24, 'height': 41, 'map': cells}
+        rgb = [[i % 26, (i * 3) % 26, (i * 7) % 26] for i in range(n)]
+        c.cfg['hw']['led']['ins'][0]['len'] = n
+        c.runtime['bri'] = 255
+        c.installation()
+        self.assertEqual(c.run(map=m, gradient={'path': 'raw', 'rgb': rgb}), '1D physical addresses')
+        raw = c.frames[0]
+        self.assertEqual(raw, bytes(channel for pixel in rgb for channel in pixel))
+        c.frames.clear()
+
+        c.operation(m)
+        c.runtime['seg'] = [{'id': 0, 'start': 4, 'startY': 2, 'm12': 7, 'grp': 3, 'spc': 2,
+                             'of': 4, 'mi': True, 'mY': True, 'rev': True, 'rY': True, 'tp': True}]
+        before = copy.deepcopy(c.runtime)
+        self.assertEqual(c.run(map=m, gradient={'path': 'matrix', 'rgb': rgb}), '2D virtual matrix coordinates')
+        self.assertEqual(c.runtime, before)
+        frame = c.frames[0]
+        self.assertTrue(all(f == frame for f in c.frames))
+        self.assertEqual(len(frame), 984 * 3)
+        self.assertEqual(apply_wled_map(frame, m, n), raw)
+        for cell, address in enumerate(cells):
+            if address == -1:
+                self.assertEqual(frame[cell * 3:cell * 3 + 3], bytes(BLACK))
+
+    def test_raw_gradient_is_independent_of_map_cell_order(self):
+        reordered = dict(MAP, map=list(reversed(MAP['map'])))
+        self.assertEqual(validation.gradient_frame(MAP, TARGET, 'raw', 1, 255),
+                         validation.gradient_frame(reordered, TARGET, 'raw', 1, 255))
+
+    def test_gradient_corrects_double_dimming_and_caps_steady_bus_output(self):
+        for brightness in (3, 24, 25, 50, 128, 254, 255):
+            for gamma in (1, 2.2, 2.8):
+                with self.subTest(brightness=brightness, gamma=gamma):
+                    frame = validation.gradient_frame(MAP, TARGET, 'raw', gamma, brightness)
+                    channel = math.floor(255 * (frame[0][0] / 255) ** gamma + 0.5)
+                    bus_peak = channel if brightness == 255 else ((channel * brightness + 127) >> 8) | 1
+                    self.assertLessEqual(bus_peak, validation.CHANNEL_LIMIT)
+                    if brightness == 24:
+                        self.assertEqual(bus_peak, 25)
+        c = self.controller
+        c.installation()
+        c.runtime['bri'] = 25
+        c.cfg['light']['scale-bri'] = 99
+        c.run(gradient={'path': 'raw', 'rgb': TARGET})
+        self.assertEqual(c.frames[0][0], 255)
+
+    def test_gamma_corrected_level_stays_bounded(self):
+        for gamma in (0.1, 1, 2.2, 2.8, 3):
+            frame = validation.zone_frame(6, [3], gamma)
+            predicted = int((frame[3][1] / 255) ** gamma * 255 + 0.5)
+            self.assertLessEqual(predicted, validation.CHANNEL_LIMIT)
+
+    def test_validation_errors_leave_controller_untouched(self):
+        c = self.controller
+        for body in ({'addresses': [6]}, {'addresses': [2, 2]}, {'rotation': [0, 0, 1, 2, 3, 4]},
+                     {'addresses': [0], 'pattern': 'vertical'}, {'pattern': 'unknown'}):
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                c.run(**body)
+        with self.assertRaisesRegex(ValueError, '1D installation'):
+            c.run(gradient={'path': 'raw', 'rgb': TARGET})
+        with self.assertRaisesRegex(ValueError, 'turn on Respect'):
+            c.run(gradient={'path': 'matrix', 'rgb': TARGET})
+        c.operation(MAP)
+        c.map['map'].reverse()
+        with self.assertRaisesRegex(ValueError, 'must match'):
+            c.run(gradient={'path': 'matrix', 'rgb': TARGET})
+        c.operation(MAP)
+        c.compact_map = False
+        with self.assertRaisesRegex(ValueError, 'compact'):
+            c.run(gradient={'path': 'matrix', 'rgb': TARGET})
+        c.compact_map = True
+        c.cfg['hw']['led']['matrix']['panels'][0]['r'] = True
+        with self.assertRaisesRegex(ValueError, 'row-major'):
+            c.run(gradient={'path': 'matrix', 'rgb': TARGET})
+        c.installation()
+        with self.assertRaisesRegex(ValueError, '2D gradient requires'):
+            c.run(gradient={'path': 'matrix', 'rgb': TARGET})
+        for invalid in (TARGET[:-1], [[26, 0, 0]] * 6, [[True, 1, 1]] * 6):
+            with self.assertRaisesRegex(ValueError, 'bounded RGB'):
+                c.run(gradient={'path': 'raw', 'rgb': invalid})
+        c.cfg['if']['live']['rlm'] = True
+        with self.assertRaisesRegex(ValueError, 'raw addressing'):
+            c.run(addresses=[1])
+        c.cfg['if']['live']['rlm'] = False
+        c.cfg['if']['live']['timeout'] = 650
+        with self.assertRaisesRegex(ValueError, 'timeout'):
+            c.run(addresses=[1])
+        self.assertFalse(c.writes)
+        self.assertFalse(c.frames)
+
+    def test_error_after_transmission_still_restores_override_and_exits_live(self):
+        c = self.controller
+        c.runtime['lor'] = 1
+
+        def failed_send(ip, packets):
+            c.receive(ip, packets)
+            raise OSError('simulated socket failure')
+
+        with self.assertRaisesRegex(OSError, 'simulated'):
+            validation.run(c, {'map': MAP, 'addresses': [1]}, failed_send, pause=lambda _: None)
+        self.assertEqual(c.runtime['lor'], 1)
+        self.assertFalse(c.info['live'])
+
+    def test_missing_ddp_readback_reports_failure_and_releases_override(self):
+        c = self.controller
+        with self.assertRaisesRegex(RuntimeError, 'did not report DDP'):
+            validation.run(c, {'map': MAP, 'addresses': [1]}, lambda *_: None, pause=lambda _: None)
+        self.assertEqual(c.runtime['lor'], 2)
+        self.assertFalse(c.info['live'])
+
+
+    def test_held_gradient_switches_in_place_and_stop_restores(self):
+        c = self.controller
+        c.installation()
+        c.runtime['bri'] = 255
+        first = {'map': MAP, 'name': 'horizontal', 'gradient': {'path': 'raw', 'rgb': TARGET}}
+        replacement = {'map': MAP, 'name': 'vertical',
+                       'gradient': {'path': 'raw', 'rgb': list(reversed(TARGET))}}
+        expected = bytes(channel for pixel in reversed(TARGET) for channel in pixel)
+        replacement_seen = Event()
+
+        def receive(ip, packets):
+            c.receive(ip, packets)
+            if c.frames[-1] == expected:
+                replacement_seen.set()
+
+        with patch.object(server.deploy, 'Client', return_value=c), patch.object(validation, 'send_ddp', receive):
+            try:
+                self.assertTrue(server.manage_gradient(c.ip, first)['active'])
+                self.assertTrue(server.operation_lock.locked())
+                self.assertEqual(server.manage_gradient(c.ip, None)['name'], 'horizontal')
+                self.assertEqual(server.manage_gradient(c.ip, replacement)['name'], 'vertical')
+                self.assertTrue(replacement_seen.wait(2))
+                self.assertTrue(c.info['live'])
+                self.assertEqual(len(c.writes), 1)
+                self.assertFalse(server.manage_gradient(c.ip, {'stop': True})['active'])
+                self.assertFalse(server.manage_gradient(c.ip, None)['active'])
+            finally:
+                server.manage_gradient(c.ip, {'stop': True})
+        self.assertFalse(c.info['live'])
+        self.assertEqual(c.runtime['lor'], 2)
+        self.assertFalse(server.operation_lock.locked())
+
+    def test_held_gradient_failure_releases_realtime_and_lock(self):
+        c = self.controller
+        c.installation()
+        body = {'map': MAP, 'name': 'horizontal', 'gradient': {'path': 'raw', 'rgb': TARGET}}
+        released = Event()
+
+        def failed_send(ip, packets):
+            c.receive(ip, packets)
+            raise OSError('simulated stream failure')
+
+        held = validation.HeldGradient(c, body, released.set, failed_send)
+        with self.assertRaisesRegex(RuntimeError, 'simulated stream failure'):
+            held.start()
+        self.assertTrue(released.is_set())
+        self.assertFalse(c.info['live'])
+        self.assertEqual(c.runtime['lor'], 2)
+
+
+if __name__ == '__main__':
+    unittest.main()

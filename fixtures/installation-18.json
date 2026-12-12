@@ -1,0 +1,81 @@
+{
+  "version": 2,
+  "model": "H6061",
+  "ip": "",
+  "input": 3,
+  "links": [
+    {
+      "port": 3,
+      "edge": 0
+    },
+    {
+      "port": 2,
+      "edge": 1
+    },
+    {
+      "port": 4,
+      "edge": 0
+    },
+    {
+      "port": 2,
+      "edge": 1
+    },
+    {
+      "port": 4,
+      "edge": 0
+    },
+    {
+      "port": 1,
+      "edge": 2
+    },
+    {
+      "port": 4,
+      "edge": 1
+    },
+    {
+      "port": 1,
+      "edge": 3
+    },
+    {
+      "port": 5,
+      "edge": 1
+    },
+    {
+      "port": 2,
+      "edge": 2
+    },
+    {
+      "port": 4,
+      "edge": 1
+    },
+    {
+      "port": 4,
+      "edge": 0
+    },
+    {
+      "port": 4,
+      "edge": 5
+    },
+    {
+      "port": 3,
+      "edge": 5
+    },
+    {
+      "port": 4,
+      "edge": 4
+    },
+    {
+      "port": 2,
+      "edge": 5
+    },
+    {
+      "port": 3,
+      "edge": 5
+    }
+  ],
+  "zoneOffset": 3,
+  "direction": 1,
+  "verified": true,
+  "aspect": false,
+  "flat": true
+}

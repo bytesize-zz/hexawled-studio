@@ -6,6 +6,7 @@ Local installation and configuration wizard for Govee Glide Hexa **H6061** panel
 
 - Nine physical panels / 54 addressable RGBIC zones successfully deployed by the original author using v0.5, including expansion from six to nine panels without manual WLED configuration.
 - Horizontal and vertical spatial diagnostics produced visible directional gradients on the wall. Many native non-matrix effects looked particularly good in this installation.
+- The current 18-panel installation passed electrical and physical-only shared-edge checks and both rotation directions. The revised spatial gradients await wall verification.
 - 20 panels / 120 zones is the software target, **not a validated electrical or power limit**.
 - Automatic deployment currently accepts **WLED 16.0.1, ESP32, one forward WS281x bus (type 22), starting at zero, no skipped LEDs**. Other versions and hardware are not certified compatible. Offline planning and export do not require a controller.
 
@@ -24,7 +25,7 @@ Open <http://127.0.0.1:8765>. Enter your own WLED controller's private LAN IPv4 
 3. Add panels in electrical chain order by selecting the actual numbered output ports. The next input is assumed to face the previous panel. Check the preview against the wall.
 4. Save the project. Installation mode can configure a raw 1D identity map, disabling 2D and rebooting the controller. Check LED length and calibrate zone 0 and zone 1 on multiple panels. Do not mark the calibration verified unless it matches the hardware.
 5. Click Apply configuration · 2D and confirm. Do not disconnect power or allow competing automations during deployment. Read the log and verify the output at low brightness.
-6. Run spatial diagnostics, then Resume effects and select a native WLED effect. Studio is not needed at runtime.
+6. Open Mapping Validation to check individual connectors, physical shared edges, panel rotation and spatial gradients. Use **Stop** to end a held gradient and return control to WLED. Studio is optional at runtime. See the [mapping audit and acceptance procedure](docs/MAPPING-VALIDATION.md).
 
 Manual export remains available: `ledmap.json` is the map file; `hexawled-wled-settings.json` is an instruction manifest, **not** a restorable WLED config. `hexawled-layout.json` stores your layout and controller address privately.
 
@@ -42,12 +43,14 @@ Physical address = `6 * panelIndex + localZone`. Front-view ports increase count
 
 ```sh
 node test.js
-python3 test_deploy.py
+python3 -m unittest test_deploy test_mapping_validation
 node --check app.js
-python3 -m py_compile server.py deploy.py
+node --check gradient.js
+node --check validation.js
+python3 -m py_compile server.py deploy.py mapping_validation.py
 ```
 
-Node.js is needed only for development tests. Python deployment tests simulate the controller. The original v0.5 hardware test does not constitute a safety certification or comprehensive regression test. The public-preview adjustments have not been retested on physical hardware.
+Node.js is needed only for development tests. Python deployment and Mapping Validation tests simulate the controller. The original v0.5 hardware test does not constitute a safety certification or comprehensive regression test. The public-preview adjustments have not been retested on physical hardware.
 
 See [architecture and roadmap](docs/ARCHITECTURE.md), [hardware notes](docs/HARDWARE.md), [contribution guide](CONTRIBUTING.md) and [changelog](CHANGELOG.md).
 
