@@ -4,10 +4,10 @@
   const H = typeof module === 'undefined' ? root.Hex : require('./geometry.js');
   const channelLimit = 25;
 
-  function sample(s, panels, matrix, pattern) {
+  function physicalPoints(s, panels) {
     // The existing zone lattice samples one third of the distance to the adjacent center.
     const radius = Math.sqrt(3) * 100 / 3;
-    const points = panels.flatMap((panel, index) => {
+    return panels.flatMap((panel, index) => {
       const [x,y] = H.viewCenter(panel,s.flat,false);
       return Array.from({length:6}, (_,zone) => {
         const edge = H.zoneEdge(s,panel.input,zone);
@@ -15,6 +15,10 @@
         return {address:index*6+zone,edge,physicalX,physicalY};
       });
     });
+  }
+
+  function sample(s, panels, matrix, pattern) {
+    const points = physicalPoints(s, panels);
     const xs=points.map(point=>point.physicalX), ys=points.map(point=>point.physicalY);
     const left=Math.min(...xs), top=Math.min(...ys);
     const width=Math.max(...xs)-left, height=Math.max(...ys)-top;
@@ -24,6 +28,8 @@
       vertical: (x,y) => y/height,
       diagonal: (x,y) => (x+y)/(width+height),
       radial: (x,y) => Math.hypot(x-width/2,y-height/2)/(diagonal/2),
+      'vertical-split': (x,y) => x/width < 0.5 ? 0 : 1,
+      'horizontal-split': (x,y) => y/height < 0.5 ? 0 : 1,
     };
     const position=positions[pattern];
     if (!Object.hasOwn(positions,pattern)) throw Error('Unknown spatial gradient');
@@ -40,7 +46,7 @@
     });
   }
 
-  const api={sample,channelLimit};
+  const api={sample,physicalPoints,channelLimit};
   if(typeof module==='undefined')root.HexaGradient=api;
   else module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

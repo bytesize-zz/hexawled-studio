@@ -164,3 +164,39 @@ const oldDiagonal=diagonal.map(({column,row})=>{
 });
 assert.ok(diagonal.filter((z,i)=>z.rgb.some((c,j)=>c!==oldDiagonal[i][j])).length>80);
 console.log('Physical gradient sampling and aspect invariance passed');
+
+const MatrixAnalysis = require('./matrix_analysis.js');
+const alternatives = MatrixAnalysis.compare(installation);
+const compact = alternatives.get('compact'), candidate = alternatives.get('pitch-50');
+assert.deepEqual(compact.map, fixtureMatrix);
+assert.equal(compact.occupied, 108);
+assert.equal(compact.empty, 876);
+assert.equal(compact.occupancy, 108 / 984 * 100);
+assert.deepEqual([candidate.width, candidate.height, candidate.occupied, candidate.empty], [24,24,108,468]);
+assert.equal(candidate.occupancy, 18.75);
+assert.equal(candidate.distances.length, 129);
+assert.ok(candidate.distortion < compact.distortion);
+assert.ok(candidate.distances.every(pair=>pair.physical>0 && pair.cells>=1));
+assert.equal(alternatives.get('pitch-60').map, null);
+assert.equal(alternatives.get('pitch-60').missing.length, alternatives.get('pitch-60').collisions);
+for(const flat of [false,true]){
+  const twenty={...base,flat,input:3,links:Array.from({length:19},()=>({port:3,edge:0}))};
+  for(const project of [twenty,{...installation,flat}]){
+    const panels=H.layout(project);
+    for(const result of MatrixAnalysis.compare(project).values()){
+      assert.equal(result.occupied + result.empty, result.virtual);
+      if(result.map){
+        const ids=result.map.map.filter(x=>x>=0);
+        assert.equal(new Set(ids).size, panels.length*6);
+        assert.equal(result.collisions,0);
+        assert.equal(result.missing.length,0);
+        assert.equal(result.duplicates,0);
+      }
+    }
+    const selectedMap=H.map(project);
+    const split=Gradient.sample(project,panels,selectedMap,'vertical-split');
+    assert.ok(split.some(zone=>zone.rgb[0]===25) && split.some(zone=>zone.rgb[2]===25));
+    assert.ok(split.every(zone=>zone.rgb[1]===0 && zone.rgb[0]+zone.rgb[2]===25));
+  }
+}
+console.log('Matrix comparison, full layout coverage and spatial split regressions passed');
