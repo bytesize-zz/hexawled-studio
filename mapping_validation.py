@@ -5,6 +5,7 @@ import socket
 import struct
 import time
 from contextlib import contextmanager
+from pathlib import Path
 from threading import Event, Thread
 from urllib.error import HTTPError
 
@@ -13,7 +14,8 @@ from deploy import new_cfg, validate_map
 BLACK = (0, 0, 0)
 RED = (25, 0, 0)
 GREEN = (0, 25, 0)
-SIX_COLORS = (RED, GREEN, (0, 0, 25), (17, 8, 0), (12, 0, 13), (0, 12, 13))
+with Path(__file__).with_name('validation-colors.json').open() as palette:
+    SIX_COLORS = tuple(tuple(color['rgb']) for color in json.load(palette))
 
 DDP_PORT = 4048
 CHANNEL_LIMIT = 25
@@ -304,7 +306,7 @@ def visual_frame_seconds(body, frame_count):
     return VISUAL_SECONDS / frame_count
 
 
-def run_json(client, body, pause, recovery, trace):
+def run_json(client, body, pause, recovery, trace, stop):
     m = body['map']
     identify = body.get('purpose') == 'identify' and (body.get('pattern') == 'panel' or 'addresses' in body)
     n, info, cfg, state = controller_context(client, m, allow_prefix=identify)
@@ -326,6 +328,9 @@ def run_json(client, body, pause, recovery, trace):
         trace.update(transport='JSON', path=path, frames=len(canonical), physicalRGB=canonical[0],
                      wireRGB=address_frame(m, encode_rgb(canonical[0], gamma, brightness), path),
                      segmentPayload=payloads[0])
+    addressing = 'Mapped virtual coordinates' if path == 'matrix' else 'Raw physical addresses'
+    if stop and stop.is_set():
+        return addressing
     snapshot = {'identity': info['deviceId'],
                 'state': {key: state[key] for key in ('on', 'bri', 'ps')}, 'segment': segment}
     if recovery:
@@ -343,7 +348,11 @@ def run_json(client, body, pause, recovery, trace):
                         or not any(seg.get('id') == segment['id'] and seg.get('frz')
                                    for seg in receipt['seg'])):
                     raise RuntimeError('WLED did not report the expected frozen diagnostic segment and brightness')
-            pause(frame_seconds)
+            if stop:
+                if stop.wait(frame_seconds):
+                    break
+            else:
+                pause(frame_seconds)
     finally:
         try:
             restore_json(client, snapshot)
@@ -351,7 +360,7 @@ def run_json(client, body, pause, recovery, trace):
             raise RuntimeError(f'JSON diagnostic restoration failed. Use Restore interrupted test in Advanced Troubleshooting. {error}') from error
         if recovery:
             recovery(None)
-    return 'Mapped virtual coordinates' if path == 'matrix' else 'Raw physical addresses'
+    return addressing
 
 
 def check_project(client, m):
@@ -433,10 +442,10 @@ def confirm_realtime(client, source=None):
         raise RuntimeError('WLED did not report this DDP stream. Check for competing senders and UDP port 4048.')
 
 
-def run(client, body, send_frame=None, pause=time.sleep, recovery=None, trace=None):
+def run(client, body, send_frame=None, pause=time.sleep, recovery=None, trace=None, stop=None):
     transport = body.get('transport', 'ddp')
     if transport == 'json':
-        return run_json(client, body, pause, recovery, trace)
+        return run_json(client, body, pause, recovery, trace, stop)
     if transport != 'ddp':
         raise ValueError('Choose JSON or DDP')
     lor, frames, addressing, _ = prepare(client, body, trace)

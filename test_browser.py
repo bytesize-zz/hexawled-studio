@@ -70,16 +70,29 @@ class StudioBrowserTests(unittest.TestCase):
         self.assertEqual(self.js("return document.querySelector('[data-area]:not([hidden])').dataset.area"), 'setup')
         self.assertTrue(self.js("return document.querySelector('[data-area=advanced]').hidden && document.querySelector('[data-area=validation]').hidden"))
         fixture = json.loads((Path(__file__).parent / 'fixtures/installation-18.json').read_text())
-        self.js("localStorage.setItem('hexa-v3', JSON.stringify(arguments[0]))", {**fixture, 'ip':'192.0.2.1', 'verified':False})
+        self.assertTrue(self.js("return $('connect').disabled && $('continueLayout').disabled && $('applyMode').disabled"))
+        self.js("localStorage.setItem('hexa-v3', JSON.stringify(arguments[0]))", {**fixture, 'ip':'10.77.0.2', 'verified':False})
         self.webdriver(self.session + '/refresh', {})
         self.wait("return document.getElementById('count').textContent === '18'")
         self.js("""
             window.calls = [];
+            window.guidedResponses = new Map();
             window.confirm = () => true;
             window.fetch = async (url, options={}) => {
                 const route=url.split('?')[0];
                 const body=options.body && JSON.parse(options.body);
                 window.calls.push({route,body});
+                if(route==='/api/mapping-validation'&&body.runId){
+                    return new Promise(resolve=>guidedResponses.set(body.runId,resolve));
+                }
+                if(route==='/api/stop-validation'){
+                    const finish=guidedResponses.get(body.runId);
+                    if(finish){
+                        finish({ok:true,json:async()=>({success:true,log:['State restored']})});
+                        guidedResponses.delete(body.runId);
+                    }
+                    return {ok:true,json:async()=>({success:true,stopping:!!finish})};
+                }
                 const replies={
                   '/api/info':{ver:'16.0.1',arch:'esp32',name:'Simulated WLED'},
                   '/api/gradient':{active:false},
@@ -101,7 +114,11 @@ class StudioBrowserTests(unittest.TestCase):
             return !Array.from(document.querySelectorAll('[data-step]')).some(el=>el.dataset.step==='identify')
                 && !document.querySelector('[data-area=setup] [id=guidedRun]');
         """))
-        self.js("location.hash='#setup/apply';")
+        self.assertTrue(self.js("""
+            return !$('continueLayout').disabled
+                && getComputedStyle($('continueLayout')).backgroundColor==='rgb(140, 221, 176)';
+        """))
+        self.js("$('continueLayout').click();")
         self.wait("return !document.querySelector('[data-step=apply]').hidden")
         self.js("$('applyMode').click();")
         self.wait("return !document.querySelector('[data-step=finish]').hidden")
@@ -112,11 +129,22 @@ class StudioBrowserTests(unittest.TestCase):
         self.assertEqual(self.js("return [...$('guidedProgress').querySelectorAll('button')].map(button=>button.textContent)"),
                          ['Identify a panel', 'Check panel colors'])
         self.js("const select=$('guidedPanel');select.value=6;select.dispatchEvent(new Event('change'));$('guidedRun').click();")
-        self.wait("return document.getElementById('guidedStatus').textContent.includes('Test ended')")
-        self.assertEqual(self.js("return calls.find(call=>call.body?.pattern==='panel').body.panel"), 6)
+        self.wait("return !$('guidedEnd').hidden && !$('guidedEnd').disabled")
+        self.js("document.querySelector('[data-observation=Passed]').click();")
+        self.wait("return $('guidedEnd').hidden && $('guidedStatus').textContent.includes('WLED resumed')")
+        self.assertTrue(self.js("""
+            const start=calls.find(call=>call.body?.pattern==='panel');
+            return start.body.panel===6
+              && calls.some(call=>call.route==='/api/stop-validation'&&call.body.runId===start.body.runId);
+        """))
         self.js("$('guidedProgress').querySelectorAll('button')[1].click();$('guidedRun').click();")
-        self.wait("return calls.some(call=>call.body?.pattern==='six') && !$('guidedRun').disabled")
-        self.js("document.querySelector('[data-observation=Failed]').click();")
+        self.wait("return !$('guidedColorReference').hidden && $('guidedColorPanel').querySelectorAll('polygon').length===6")
+        self.assertTrue(self.js("return $('guidedColorLegend').textContent.includes('0 · Amber')"))
+        self.js("$('guidedEnd').click();")
+        self.wait("return $('guidedEnd').hidden && $('guidedStatus').textContent.includes('WLED resumed')")
+        self.assertEqual(self.js("return $('guidedResult').textContent"),'')
+        self.js("$('guidedRun').click();document.querySelector('[data-observation=Failed]').click();")
+        self.wait("return $('guidedEnd').hidden && !$('guidedHelp').hidden")
         self.assertTrue(self.js("return !document.getElementById('guidedHelp').hidden"))
         self.js("const select=$('guidedPanel');select.value=3;select.dispatchEvent(new Event('change'));")
         self.assertTrue(self.js("return $('guidedHelp').hidden && !$('guidedResult').textContent"))

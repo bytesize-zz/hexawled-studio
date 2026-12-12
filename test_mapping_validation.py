@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 import unittest
 from threading import Event
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 import mapping_validation as validation
@@ -290,6 +291,34 @@ class MappingValidationTests(unittest.TestCase):
                 delays = []
                 validation.run(c, {'map':MAP,'transport':'json',**body}, pause=delays.append)
                 self.assertEqual(delays, expected)
+
+    def test_stop_guided_test_restores_state_and_checks_identity(self):
+        c = self.json_ready(False)
+        before = copy.deepcopy(c.runtime)
+        started = Event()
+        write = c.state
+
+        def observe(change):
+            write(change)
+            if 'i' in change['seg']:
+                started.set()
+
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(server.deploy, 'BACKUPS', Path(directory)/'backups'), patch.object(c, 'state', side_effect=observe):
+                body = {'map':MAP,'transport':'json','pattern':'panel','panel':0,'runId':'test-run'}
+                with ThreadPoolExecutor(max_workers=1) as pool:
+                    pending = pool.submit(server.run_validation,c,body,{})
+                    try:
+                        self.assertTrue(started.wait(2))
+                        self.assertFalse(server.stop_guided_test('192.0.2.2','test-run'))
+                        self.assertFalse(server.stop_guided_test(c.ip,'wrong-run'))
+                    finally:
+                        stopped = server.stop_guided_test(c.ip,'test-run')
+                    self.assertTrue(stopped)
+                    self.assertEqual(pending.result(timeout=2),'Raw physical addresses')
+                self.assertFalse(server.recovery_path(c.ip).exists())
+        self.assertEqual(c.runtime,before)
+        self.assertFalse(server.stop_guided_test(c.ip,'test-run'))
 
     def test_json_alternating_canonical_and_raw_vs_mapped(self):
         c = self.json_ready(False)

@@ -6,6 +6,12 @@ function validate(v){if(v.version!==2||v.model!=='H6061'||(v.ip!==''&&!validIP(v
 function upgrade(old){const v=H.migrate(old);validate(v);if(old.version===1&&JSON.stringify(old.links)!==JSON.stringify(v.links)){if(!confirm('Old layout uses different port directions. Rebuild from the saved physical output sequence? Exported map must be regenerated.'))throw Error('Migration cancelled; original saved layout retained.');migrationNotice='Legacy layout rebuilt from physical port sequence. Verify placement and zones before exporting.';}return v;}
 try{const old=JSON.parse(localStorage.getItem('hexa-v3')||localStorage.getItem('hexa-v1'));if(old)s=upgrade(old);}catch(e){migrationNotice='Could not restore old layout: '+e.message+' Original v0.2 storage remains untouched.';}
 function validIP(ip){return typeof ip==='string'&&/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)&&ip.split('.').every(x=>+x<=255);}
+function privateControllerIP(ip){
+ if(!validIP(ip)||ip.split('.').some(part=>String(+part)!==part))return false;
+ const [a,b]=ip.split('.').map(Number);
+ return a===10||(a===172&&b>=16&&b<=31)||(a===192&&b===168);
+}
+
 function opt(el,items){el.replaceChildren(...items.map(([v,t])=>new Option(t,v)));}
 opt($('inputEdge'),H.names.map((n,i)=>[i,n]));opt($('zoneOffset'),H.names.map((_,i)=>[i,`${i} edge step${i===1?'':'s'} clockwise`]));opt($('port'),[1,2,3,4,5].map(x=>[x,`Output ${x}`]));
 function saveLocal(){try{localStorage.setItem('hexa-v3',JSON.stringify(s));}catch(e){}}
@@ -19,6 +25,7 @@ function add(edge,port=+$('port').value){if(deploying||activeHold)return;try{con
 const session = HexaNavigation.create();
 let view = HexaNavigation.route(location.hash, false);
 let activeHold = false;
+let connectedIP = '';
 let deploying = false;
 let projectKey = null;
 let drawTools = () => {};
@@ -114,7 +121,7 @@ function render() {
 }
 
 const deployControls=['installMode','applyMode','listBackups','restoreBackup','recoverDiagnostic',
- 'connect','reset','load','file','undo','addKnown','port','inputEdge','gridOrientation','zoneOffset',
+ 'connect','continueLayout','reset','load','file','undo','addKnown','port','inputEdge','gridOrientation','zoneOffset',
  'direction','aspect','ip','guidedPanel','viewMode','guidedRun','inspectController','mapChoice','applyCandidate'];
 const busyOnly=['connect','listBackups','inspectController'];
 function syncControls(){
@@ -124,6 +131,17 @@ function syncControls(){
  $('addKnown').disabled ||= !$('wall').querySelector('.ghost');
  $('applyCandidate').disabled ||= $('mapChoice').value==='project';
  $('validationControls').disabled=deploying;
+ $('connect').disabled ||= !privateControllerIP($('ip').value.trim());
+ const ready=!!s.ip&&s.ip===connectedIP;
+ $('continueLayout').disabled ||= !ready;
+ $('continueLayoutHelp').hidden=ready;
+ $('applyMode').disabled ||= !ready;
+ $('guidedRun').disabled ||= !privateControllerIP(s.ip);
+ if(view.area==='setup'&&view.detail==='apply'&&!$('applyStatus').textContent){
+   $('applyHelp').href='#setup';
+   $('applyHelp').textContent='Connect your controller';
+   $('applyHelp').hidden=ready;
+ }
 }
 async function withControllerControls(task){
  if(deploying)return;
@@ -167,13 +185,15 @@ $('aspect').onchange=()=>{s.aspect=$('aspect').checked;updateLayout();};
 function updateControllerAddress(){
  const value=$('ip').value.trim();
  if(value===s.ip)return;
+ connectedIP='';
  const invalid=value&&!validIP(value);
  s.ip=invalid?'':value;
- $('connection').textContent=invalid?'Enter a valid IPv4 address.':'';
+ $('connection').textContent=value&&!privateControllerIP(value)?'Enter a private LAN IPv4 address.':'';
  updateLayout();
  refreshHold();
 }
 $('ip').onchange=updateControllerAddress;
+$('ip').oninput=syncControls;
 $('save').onclick=()=>download('hexawled-layout.json',s);
 $('load').onclick=()=>$('file').click();
 $('file').onchange=async()=>{
@@ -182,6 +202,7 @@ $('file').onchange=async()=>{
    if(deploying||activeHold)return;
    migrationNotice='';
    s=upgrade(v);session.panel=0;
+   if(s.ip!==connectedIP)connectedIP='';
    $('connection').textContent='Check the project’s controller.';
    updateLayout();refreshHold();
  }catch(e){alert('Cannot open: '+e.message);}
@@ -214,6 +235,8 @@ async function api(path,body,allowFailure=false){
 $('connectForm').onsubmit=event=>{
  event.preventDefault();
  updateControllerAddress();
+ if(!privateControllerIP(s.ip))return;
+ connectedIP='';
  withControllerControls(async()=>{
    const status=$('connection');
    status.textContent='Checking controller…';
@@ -223,6 +246,7 @@ $('connectForm').onsubmit=event=>{
        status.textContent='Automatic setup requires WLED 16.0.1 on ESP32.';
        return;
      }
+     connectedIP=s.ip;
      status.textContent=`Connected · ${j.name||'WLED'} · ${j.ver}`;
      location.hash='#setup/layout';
    }catch(error){status.textContent=error.message;}
@@ -272,7 +296,8 @@ async function deployMode(mode, candidate){
  syncControls();
 }
 $('installMode').onclick=()=>deployMode('installation');
-$('applyMode').onclick=()=>deployMode('operation');
+$('continueLayout').onclick=()=>{location.hash='#setup/apply';};
+$('applyMode').onclick=()=>{if(s.ip===connectedIP)deployMode('operation');};
 $('listBackups').onclick=()=>managed('backups');
 $('restoreBackup').onclick=async()=>{
  const name=$('backupSelect').value;

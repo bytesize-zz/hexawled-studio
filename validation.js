@@ -406,16 +406,48 @@
     },
     {
       title:'Check panel colors', pattern:'six',
-      expected:'Look for red, green, blue, amber, magenta and cyan on the selected panel.',
+      expected:'Compare each connector edge with the color reference below.',
       failure:'The whole panel shows one color. If the colors are hard to distinguish, skip this check.'
     }
   ];
   const observations=[...document.querySelectorAll('[data-observation]')];
   const observationKey=index=>`${session.panel}:${index}`;
-  let currentGuidedPanel;
+  let currentGuidedPanel, guidedTest, guidePalette;
+  fetch('validation-colors.json')
+    .then(response=>response.ok?response.json():null)
+    .then(colors=>{guidePalette=colors;if(view.area==='validation')renderGuided();})
+    .catch(()=>{guidePalette=null;if(view.area==='validation')renderGuided();});
   function clearGuidedStatus(){
     $('guidedStatus').textContent='';
     delete $('guidedStatus').dataset.failed;
+  }
+
+  function guidedColorReference(pattern){
+    const show=pattern==='six'&&guidePalette;
+    $('guidedColorReference').hidden=!show;
+    if(!show)return;
+    const panel=panels[session.panel];
+    const preview=$('guidedColorPanel');
+    preview.setAttribute('aria-label',`Expected colors for panel ${session.panel+1}, ${back()?'rear':'front'} view`);
+    preview.replaceChildren();
+    const legend=$('guidedColorLegend');
+    legend.replaceChildren();
+    const vector=edge=>edgePoint(0,0,H.mod(edge),100/Math.sqrt(3));
+    guidePalette.map(({name,rgb},zone)=>({name,rgb,zone,port:H.zonePort(s,panel.input,zone)}))
+      .sort((a,b)=>a.port-b.port).forEach(({name,rgb,zone,port})=>{
+        const edge=H.zoneEdge(s,panel.input,zone);
+        const [x,y]=vector(edge), [lx,ly]=vector(edge-1), [rx,ry]=vector(edge+1);
+        const color=`rgb(${rgb.map(value=>Math.round(255*value/HexaGradient.channelLimit)).join(',')})`;
+        preview.append(svg('polygon',{points:`0,0 ${x+lx},${y+ly} ${x+rx},${y+ry}`,
+          fill:color,stroke:'#141b28','stroke-width':3}));
+        preview.append(svg('text',{x:x*.95,y:y*.95+5,fill:'#fff',stroke:'#141b28','stroke-width':4,
+          'paint-order':'stroke','font-size':21,'font-weight':700,'text-anchor':'middle'},port));
+        const item=document.createElement('li'), swatch=document.createElement('span');
+        swatch.className='color-swatch';
+        swatch.style.backgroundColor=color;
+        item.append(swatch,`${port} · ${name}`);
+        legend.append(item);
+      });
   }
 
   function renderGuided(){
@@ -423,9 +455,13 @@
       currentGuidedPanel=session.panel;
       clearGuidedStatus();
     }
-    const {expected,failure}=guidedTests[guidedIndex];
+    const {expected,failure,pattern}=guidedTests[guidedIndex];
     const observation=session.observations.get(observationKey(guidedIndex));
-    $('guidedExpected').textContent='Watch for about 15 seconds. '+expected;
+    const fallback='Look for red, green, blue, amber, magenta and cyan on the selected panel.';
+    $('guidedExpected').textContent='Watch for up to 15 seconds. '+(pattern==='six'&&!guidePalette?fallback:expected);
+    guidedColorReference(pattern);
+    $('guidedEnd').hidden=!guidedTest;
+    $('guidedEnd').disabled=!!guidedTest?.stopping;
     $('guidedFailure').textContent='Example of a mismatch · '+failure;
     $('guidedProgress').replaceChildren(...guidedTests.map((test,index)=>{
       const item=document.createElement('li'),button=document.createElement('button');
@@ -444,30 +480,60 @@
       item.append(button);return item;
     }));
     for(const button of observations){
-      button.disabled=deploying;
+      button.disabled=guidedTest?guidedTest.stopping:deploying;
       button.setAttribute('aria-pressed',button.dataset.observation===observation);
     }
     $('guidedResult').textContent=observation?`Physical observation · ${observation}`:'';
-    $('guidedHelp').hidden=observation!=='Failed'&&$('guidedStatus').dataset.failed!=='true';
+    $('guidedHelp').hidden=!!guidedTest||(observation!=='Failed'&&$('guidedStatus').dataset.failed!=='true');
   }
   $('guidedHelp').onclick=()=>{
     $('testPattern').value='zone';
     $('zoneBasis').value='connector';
   };
+  async function endGuidedTest(){
+    const test=guidedTest;
+    if(!test||test.stopping)return;
+    test.stopping=true;
+    $('guidedStatus').textContent='Ending test and restoring WLED…';
+    renderGuided();
+    try{
+      while(guidedTest===test){
+        const result=await api('stop-validation',{runId:test.id});
+        if(result.stopping)return;
+        // A quick click can reach the server before it registers the start.
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+    }catch(error){
+      if(guidedTest===test){
+        test.stopping=false;
+        $('guidedStatus').textContent='Could not end the test. '+error.message;
+        renderGuided();
+      }
+    }
+  }
+  $('guidedEnd').onclick=endGuidedTest;
   for(const button of observations){
-    button.onclick=()=>{session.observations.set(observationKey(guidedIndex),button.dataset.observation);renderGuided();};
+    button.onclick=()=>{
+      session.observations.set(observationKey(guidedIndex),button.dataset.observation);
+      if(guidedTest)endGuidedTest();
+      else renderGuided();
+    };
   }
   $('guidedRun').onclick=async()=>{
-    const index=guidedIndex;
-    const {pattern}=guidedTests[index];
-    const body={pattern,panel:session.panel};
+    if(deploying||activeHold||!privateControllerIP(s.ip))return;
+    const {pattern}=guidedTests[guidedIndex];
+    const test={id:crypto.randomUUID(),stopping:false};
+    guidedTest=test;
+    const body={pattern,panel:session.panel,runId:test.id};
     if(pattern==='panel')body.purpose='identify';
     const status=$('guidedStatus');
-    const sent=await sendPattern(status,body,projectMap);
-    if(guidedIndex===index){
-      status.dataset.failed=String(sent===false);
-      renderGuided();
-    }
+    const pending=sendPattern(status,body,projectMap);
+    renderGuided();
+    const sent=await pending;
+    guidedTest=null;
+    if(sent&&test.stopping)status.textContent='Test ended. WLED resumed.';
+    status.dataset.failed=String(sent===false);
+    renderGuided();
   };
 
   renderViews=()=>{

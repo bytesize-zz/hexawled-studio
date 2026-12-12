@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Stop guided tests when an observation is recorded or End Test is pressed. Add a connector-by-connector color reference and use green for ready actions, blue for information, neutral Back, and red for Stop.
+
 - Streamline standard installation to Controller, Layout, Apply and Done. Keep two panel checks optional and give each diagnostic a single home.
 
 - Compare panel-center, independent-zone and exact shared-midpoint sampling in Advanced Troubleshooting. Show target and transmitted RGB differences for electrical and physical-only seams.

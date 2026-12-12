@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HexaWLED Studio</title>
 <style>
-:root{color-scheme:dark;--bg:#10141e;--card:#1b2230;--line:#354055;--muted:#a5b2c7;--accent:#a99bff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eef2ff;font:15px/1.5 system-ui,sans-serif}main{max-width:1250px;margin:auto;padding:24px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:27px;margin:0}h2{font-size:18px;margin:0 0 12px}p{margin:8px 0;color:var(--muted)}small{color:var(--muted)}.tag{color:var(--accent);font-size:12px;letter-spacing:1px;text-transform:uppercase}.grid{display:grid;grid-template-columns: minmax(0,1.5fr) minmax(300px,1fr);gap:16px;margin-top:18px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}button,input,select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:#252e40;color:#eef2ff}button{cursor:pointer}button:hover{border-color:var(--accent)}button:disabled{opacity:.4;cursor:not-allowed}button.primary{background:#a99bff;color:#151126;font-weight:700;border:0}label{display:block;color:var(--muted);font-size:13px;margin:10px 0 4px}input:not([type=checkbox]),select{max-width:100%;width:100%}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:0 1 auto}.metrics{display:flex;gap:24px;flex-wrap:wrap}.metric b{display:block;font-size:26px}.metric small{font-size:12px}.canvas{background:#121824;border:1px solid var(--line);border-radius:10px;margin:12px 0}svg{display:block;width:100%;height:420px}.note{border-left:3px solid #e7af65;padding-left:12px;color:#ffdbaf}.ok{color:#8ce3c1}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#111722;padding:12px;border-radius:8px;font-size:12px;max-height:230px;overflow:auto}a{color:var(--accent)}details{margin-top:12px}#matrix{overflow:auto;max-height:260px}#matrix canvas{image-rendering:pixelated;display:block;max-width:100%;object-fit:contain;object-position:left} .validation fieldset{border:0;padding:0;margin:0;min-width:0}.validation h3{margin:20px 0 5px;font-size:15px}.validation output{display:block;color:#ffdc95;margin:7px 0}.validation button[aria-pressed=true]{border-color:#ffdc95;color:#ffdc95}.validation-status{min-height:1.5em}
+:root{color-scheme:dark;--bg:#10141e;--card:#1b2230;--line:#354055;--muted:#a5b2c7;--accent:#a99bff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eef2ff;font:15px/1.5 system-ui,sans-serif}main{max-width:1250px;margin:auto;padding:24px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:27px;margin:0}h2{font-size:18px;margin:0 0 12px}p{margin:8px 0;color:var(--muted)}small{color:var(--muted)}.tag{color:var(--accent);font-size:12px;letter-spacing:1px;text-transform:uppercase}.grid{display:grid;grid-template-columns: minmax(0,1.5fr) minmax(300px,1fr);gap:16px;margin-top:18px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}button,input,select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:#252e40;color:#eef2ff}button{cursor:pointer}button:hover{border-color:var(--accent)}button:disabled{opacity:.4;cursor:not-allowed}button.primary{background:#8cddb0;color:#10271d;font-weight:700;border-color:#8cddb0}button.primary:disabled{background:#252e40;color:#a5b2c7;border-color:#354055}label{display:block;color:var(--muted);font-size:13px;margin:10px 0 4px}input:not([type=checkbox]),select{max-width:100%;width:100%}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:0 1 auto}.metrics{display:flex;gap:24px;flex-wrap:wrap}.metric b{display:block;font-size:26px}.metric small{font-size:12px}.canvas{background:#121824;border:1px solid var(--line);border-radius:10px;margin:12px 0}svg{display:block;width:100%;height:420px}.note{border-left:3px solid #e7af65;padding-left:12px;color:#ffdbaf}.ok{color:#8ce3c1}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#111722;padding:12px;border-radius:8px;font-size:12px;max-height:230px;overflow:auto}a{color:#9bc8ff}details{margin-top:12px}#matrix{overflow:auto;max-height:260px}#matrix canvas{image-rendering:pixelated;display:block;max-width:100%;object-fit:contain;object-position:left} .validation fieldset{border:0;padding:0;margin:0;min-width:0}.validation h3{margin:20px 0 5px;font-size:15px}.validation output{display:block;color:#ffdc95;margin:7px 0}.validation button[aria-pressed=true]{border-color:#ffdc95;color:#ffdc95}.validation-status{min-height:1.5em}
 #gradientPreview{height:170px;background:#121824;border:1px solid var(--line);border-radius:8px;margin-top:8px}
 .gradient-table{max-height:210px;overflow:auto;margin-top:6px}
 .gradient-table table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:12px}
@@ -17,7 +17,7 @@
 :focus-visible{outline:2px solid #e0d9ff;outline-offset:3px}
 nav{display:flex;gap:6px;flex-wrap:wrap;margin:18px 0}
 nav a,.step-link{display:inline-block;padding:8px 11px;background:#1e2636;border-radius:8px;text-decoration:none;color:#d9e2f5}
-nav a[aria-current=page],.step-link[aria-current=step]{background:#a99bff;color:#151126;font-weight:650}
+nav a[aria-current=page],.step-link[aria-current=step]{background:#2c374b;color:#f1f5ff;box-shadow:inset 0 0 0 1px #6e7c96;font-weight:650}
 
 
 .layout-title{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
@@ -25,7 +25,7 @@ nav a[aria-current=page],.step-link[aria-current=step]{background:#a99bff;color:
 .workspace h2{font-size:23px;margin-bottom:8px}.workspace h3{margin:18px 0 6px}
 .steps{padding:0;display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0 0 18px;font-size:13px}
 .actions{margin-top:16px}.subnav{margin:0 0 16px}
-summary{cursor:pointer;color:#d9d2ff}button[aria-pressed=true]{border-color:#e0d9ff}
+summary{cursor:pointer;color:#9bc8ff}button[aria-pressed=true]{border-color:#e0d9ff}
 .status{min-height:1.5em}.status:empty{display:none}.table-wrap{overflow:auto}
 .data-table{width:100%;border-collapse:collapse;font-size:13px}
 .data-table th,.data-table td{padding:6px 8px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -33,7 +33,17 @@ summary{cursor:pointer;color:#d9d2ff}button[aria-pressed=true]{border-color:#e0d
 @media(max-width:800px){.grid{grid-template-columns:1fr}.layout-title h2{margin-bottom:0}}
 #connectForm{max-width:420px}
 [data-progress]{padding:6px 9px;border-radius:8px;color:var(--muted)}
-[data-progress][aria-current=step]{background:var(--accent);color:#171124;font-weight:650}
+[data-progress][aria-current=step]{background:#2c374b;color:#f1f5ff;font-weight:650}
+.back-link{color:#d2dae8}
+.stop-action{color:#ffb5b5;border-color:#c57070}
+#guidedOutcomes [data-observation="Passed"][aria-pressed=true]{color:#a7e9c2;border-color:#8cddb0}
+#guidedOutcomes [data-observation="Failed"][aria-pressed=true]{color:#ffb5b5;border-color:#c57070}
+.color-reference{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:8px;background:#141b28}
+.color-reference .row{gap:14px}
+#guidedColorPanel{width:128px;height:128px}
+#guidedColorLegend{display:grid;grid-template-columns:repeat(2,auto);gap:4px 12px;padding:0;margin:0;list-style:none;font-size:13px}
+#guidedColorLegend li{display:flex;align-items:center;gap:6px}
+.color-swatch{display:inline-block;width:12px;height:12px;border-radius:3px}
 </style>
 </head>
 <body>
@@ -73,9 +83,9 @@ summary{cursor:pointer;color:#d9d2ff}button[aria-pressed=true]{border-color:#e0d
           <p>Set up Govee Glide Hexa H6061 with standard WLED.</p>
           <form id="connectForm">
             <label for="ip">WLED controller address</label>
-            <input id="ip" inputmode="decimal" placeholder="Enter your controller IP">
+            <input id="ip" inputmode="decimal" placeholder="Private LAN IPv4 address" aria-describedby="connection">
             <p id="connection" class="status" role="status"></p>
-            <div class="row actions"><button id="connect" class="primary">Connect and continue</button><a href="#setup/layout">Plan layout offline</a></div>
+            <div class="row actions"><button id="connect" class="primary" disabled>Connect and continue</button><a href="#setup/layout">Plan layout offline</a></div>
           </form>
         </div>
         <div data-step="layout" hidden>
@@ -85,15 +95,16 @@ summary{cursor:pointer;color:#d9d2ff}button[aria-pressed=true]{border-color:#e0d
           <label for="inputEdge">First panel input edge viewed from the front</label><select id="inputEdge"></select>
           <label for="port">Output connector printed on the last panel</label><select id="port"></select>
           <p id="instruction"></p>
-          <div class="row actions"><button class="primary" id="addKnown">Add panel</button><button id="undo">Undo last</button></div>
+          <div class="row actions"><button id="addKnown">Add panel</button><button id="undo">Undo last</button></div>
           <p class="note">Disconnect power before moving or connecting panel cables. The dashed panel shows a possible next position.</p>
-          <div class="row actions"><a href="#setup">Back</a><a class="step-link" href="#setup/apply">Continue to apply</a></div>
+          <div class="row actions"><a class="back-link" href="#setup">Back</a><button class="primary" id="continueLayout" disabled>Continue to apply</button></div>
+          <p id="continueLayoutHelp" hidden>Connect your controller before applying the layout.</p>
         </div>
         <div data-step="apply" hidden>
           <h2>Apply the WLED configuration</h2>
           <p id="deploySummary"></p>
           <p>Studio saves a local backup. WLED reboots and displays dim red.</p>
-          <div class="row actions"><a href="#setup/layout">Back</a><button id="applyMode" class="primary">Apply configuration</button></div>
+          <div class="row actions"><a class="back-link" href="#setup/layout">Back</a><button id="applyMode" class="primary" disabled>Apply configuration</button></div>
           <p id="applyStatus" class="status" role="status"></p>
           <a id="applyHelp" href="#advanced/controller" hidden>Open troubleshooting and backups</a>
         </div>
@@ -109,10 +120,15 @@ summary{cursor:pointer;color:#d9d2ff}button[aria-pressed=true]{border-color:#e0d
         <ol id="guidedProgress" class="steps actions" aria-label="Validation progress"></ol>
         <label for="guidedPanel">Panel</label><select id="guidedPanel" data-panel></select>
         <p id="guidedExpected"></p><p id="guidedFailure"></p>
-        <div class="row actions"><button id="guidedRun" class="primary">Run test</button></div>
+        <figure id="guidedColorReference" class="color-reference" hidden>
+          <figcaption>Expected colors by connector</figcaption>
+          <div class="row"><svg id="guidedColorPanel" viewBox="-110 -110 220 220" role="img"></svg><ul id="guidedColorLegend"></ul></div>
+          <small>The diffuser can soften the boundaries between colors.</small>
+        </figure>
+        <div class="row actions"><button id="guidedRun" class="primary">Run test</button><button id="guidedEnd" class="stop-action" hidden>End test</button></div>
         <p id="guidedStatus" class="status" role="status"></p>
         <div class="row actions" id="guidedOutcomes" role="group" aria-label="Physical observation">
-          <button data-observation="Passed">Passed</button><button data-observation="Failed">Failed</button><button data-observation="Skipped">Skipped</button>
+          <button data-observation="Passed">Pass</button><button data-observation="Failed">Fail</button><button data-observation="Skipped">Skip</button>
         </div>
         <p id="guidedResult" role="status"></p>
         <a id="guidedHelp" href="#advanced/patterns" hidden>Open the related advanced test</a>
@@ -164,7 +180,7 @@ summary{cursor:pointer;color:#d9d2ff}button[aria-pressed=true]{border-color:#e0d
             <p id="pathHelp"></p>
             <p id="diagnosticMap"></p>
           </details>
-          <div class="row actions"><button class="primary" id="runPattern">Run pattern</button><button id="holdPattern" hidden>Hold for photos</button><button id="stopPattern" hidden>Stop</button></div>
+          <div class="row actions"><button class="primary" id="runPattern">Run pattern</button><button id="holdPattern" hidden>Hold for photos</button><button id="stopPattern" class="stop-action" hidden>Stop</button></div>
           <p id="validationStatus" class="status" role="status"></p>
           <details><summary>Compare and export diagnostic evidence</summary>
             <p>Run a pattern and pin it. Change the sampling model, transport, addressing or map, then run the same pattern again.</p>

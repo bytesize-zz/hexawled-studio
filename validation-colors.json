@@ -1,0 +1,8 @@
+[
+  {"name":"Red","rgb":[25,0,0]},
+  {"name":"Green","rgb":[0,25,0]},
+  {"name":"Blue","rgb":[0,0,25]},
+  {"name":"Amber","rgb":[17,8,0]},
+  {"name":"Magenta","rgb":[12,0,13]},
+  {"name":"Cyan","rgb":[0,12,13]}
+]

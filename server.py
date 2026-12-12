@@ -12,6 +12,8 @@ import mapping_validation
 operation_lock=threading.Lock()
 gradient_lock=threading.Lock()
 held_gradient=None
+guided_lock=threading.Lock()
+guided_test=None
 
 
 def recovery_path(ip):
@@ -39,6 +41,36 @@ def save_recovery(ip, snapshot):
 def require_restored(ip):
     if recovery_path(ip).exists():
         raise ValueError('Restore the interrupted JSON test in Advanced Troubleshooting before starting another operation.')
+
+
+def stop_guided_test(ip, run_id):
+    with guided_lock:
+        current=guided_test
+        if current is None or (ip,run_id)!=current[:2]:
+            return False
+        current[2].set()
+        return True
+
+
+def run_validation(client, body, trace):
+    global guided_test
+    run_id=body.get('runId')
+    stop=None
+    if run_id is not None:
+        if (not isinstance(run_id,str) or not 1<=len(run_id)<=64
+                or body.get('transport')!='json' or body.get('pattern') not in ('panel','six')):
+            raise ValueError('Only guided JSON panel tests can be stopped')
+        stop=threading.Event()
+        with guided_lock:
+            guided_test=(client.ip,run_id,stop)
+    try:
+        require_restored(client.ip)
+        return mapping_validation.run(client,body,recovery=lambda value:save_recovery(client.ip,value),
+                                      trace=trace if body.get('trace') is True else None,stop=stop)
+    finally:
+        if stop:
+            with guided_lock:
+                guided_test=None
 
 
 def manage_gradient(ip, body):
@@ -96,7 +128,7 @@ class Handler(SimpleHTTPRequestHandler):
         u=urllib.parse.urlsplit(self.path)
         try:
             ip=ipaddress.IPv4Address(urllib.parse.parse_qs(u.query)['ip'][0]); assert any(ip in ipaddress.ip_network(n) for n in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')),'Private LAN address required'
-            if u.path in ('/api/deploy','/api/restore','/api/backups','/api/mapping-validation','/api/gradient','/api/inspect','/api/diagnostic-recovery','/api/check-project'):
+            if u.path in ('/api/deploy','/api/restore','/api/backups','/api/mapping-validation','/api/gradient','/api/inspect','/api/diagnostic-recovery','/api/check-project','/api/stop-validation'):
                 self.manage(u.path,str(ip));return
             route={'/api/info':'/json/info','/api/state':'/json/state'}[u.path]
             body=None
@@ -138,6 +170,8 @@ class Handler(SimpleHTTPRequestHandler):
                 body=json.loads(self.rfile.read(size))
                 if path=='/api/gradient':
                     result={'success':True,**manage_gradient(ip,body)}
+                elif path=='/api/stop-validation':
+                    result={'success':True,'stopping':stop_guided_test(ip,body.get('runId'))}
                 else:
                     if not operation_lock.acquire(blocking=False):raise ValueError('Another controller operation is running. Stop any active gradient first.')
                     try:
@@ -161,9 +195,7 @@ class Handler(SimpleHTTPRequestHandler):
                             deploy.restore(client,body['name'],log.append)
                             save_recovery(ip,None)
                         elif path=='/api/mapping-validation':
-                            require_restored(ip)
-                            addressing=mapping_validation.run(client,body,recovery=lambda value:save_recovery(ip,value),
-                                                              trace=trace if body.get('trace') is True else None)
+                            addressing=run_validation(client,body,trace)
                             log.append(f"{body.get('transport','ddp').upper()} · {addressing}. Test ended and WLED state restored.")
                     finally:operation_lock.release()
                     result={'success':True,'log':log}
