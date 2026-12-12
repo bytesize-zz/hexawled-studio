@@ -112,6 +112,11 @@
       alternating:'Every panel repeats red, dark, red, dark, red, dark in address order.',
       six:'Red → green → blue → amber → magenta → cyan in address order.'
     };
+    if (pattern==='diagonal'||pattern==='radial'){
+      descriptions[pattern]=pattern==='diagonal'
+        ? 'The occupied diagonal should progress from red through green to blue. A gradient that stops at green is a mismatch.'
+        : 'The occupied zones nearest the center should be red. The farthest should be blue.';
+    }
     $('patternDescription').textContent=descriptions[pattern]||'';
     $('spatialPreview').hidden=!spatial.includes(pattern);
     if(spatial.includes(pattern))spatialPreview(pattern);
@@ -210,11 +215,11 @@
     return {pattern,panel};
   }
 
-  async function sendPattern(status,body,map,technical=false){
+  async function sendPattern(status,body,map,technical=false,lookFor='Look at the wall while the test runs.'){
     return withControllerControls(async()=>{
       const request={transport:'json',path:'auto',...body,map,trace:technical};
       if(technical)log=null;
-      status.textContent=technical?'Sending diagnostic…':'Look at the wall while the test runs.';
+      status.textContent=technical?'Watch the wall while the diagnostic runs.':lookFor;
       try{
         const response=await api('mapping-validation',request,true);
         if(technical){
@@ -242,7 +247,12 @@
   for(const [id,zone] of [['identify',null],['zone0',0],['zone1',1]]){
     $(id).onclick=async()=>{
       const body=zone===null?{pattern:'panel',panel:session.panel}:{addresses:[session.panel*6+zone]};
-      const sent=await sendPattern($('teststatus'),{...body,purpose:'identify'},projectMap);
+      const expected=zone===null
+        ? 'Only panel '+(session.panel+1)+' should light green. A different panel lighting up indicates a mismatch.'
+        : 'Only the edge at connector '+H.zonePort(s,panels[session.panel].input,zone)
+          +' should light green. A different edge lighting up indicates a mismatch.';
+      const sent=await sendPattern($('teststatus'),{...body,purpose:'identify'},projectMap,false,
+        'Watch for about 15 seconds. '+expected);
       $('identifyHelp').hidden=sent!==false;
       $('setupInstallMode').hidden=!/map|matrix|segment|physical addresses/i.test($('teststatus').textContent);
     };
@@ -343,11 +353,11 @@
   });
 
   const guidedTests=[
-    ['Identify a panel','Only the selected panel should light green.','panel'],
-    ['Verify individual RGBIC zones','Look for alternating red and dark zones on each panel. Use a single-zone test if diffusion makes the pattern hard to distinguish.','alternating'],
-    ['Verify panel rotation','Follow the six edges clockwise from connector 0 on the illuminated front.','rotation'],
-    ['Verify representative shared edges','Look for two lit, facing edges. Studio tests an electrical pair and a physical-only pair when the layout has both.','edge'],
-    ['Verify spatial color distribution','Viewed from the front, the red and blue halves should meet along a vertical boundary across the wall.','vertical-split']
+    ['Identify a panel','Only the selected panel should light green.','A different panel lights up.','panel'],
+    ['Verify individual RGBIC zones','Look for alternating red and dark zones on each panel.','An entire panel lights solid red.','alternating'],
+    ['Verify panel rotation','Follow the six edges clockwise from connector 0 on the illuminated front.','The light skips an edge or moves counterclockwise.','rotation'],
+    ['Verify representative shared edges','Look for two lit, facing edges. Studio tests an electrical pair and a physical-only pair when the layout has both.','One edge stays dark or the two lit edges do not face each other.','edge'],
+    ['Verify spatial color distribution','Viewed from the front, the red and blue halves should meet along a vertical boundary across the wall.','The colors swap sides or meet along a horizontal boundary.','vertical-split']
   ];
   const observations=[...document.querySelectorAll('[data-observation]')];
 
@@ -355,10 +365,14 @@
     return [edges.find(pair=>pair.electrical),edges.find(pair=>!pair.electrical)].filter(Boolean);
   }
   function renderGuided(){
-    const [title,expected,pattern]=guidedTests[guidedIndex];
+    const [title,expected,failure,pattern]=guidedTests[guidedIndex];
     const observation=session.observations.get(guidedIndex);
     $('guidedTitle').textContent=title;
-    $('guidedExpected').textContent=pattern==='edge'&&!guidedEdges().length?'This layout has no shared edges. Mark this step skipped.':expected;
+    const edgeCount=guidedEdges().length;
+    $('guidedExpected').textContent=pattern==='edge'&&!edgeCount
+      ? 'This layout has no shared edges. Mark this step skipped.'
+      : (pattern==='edge'?'Watch each pair for 10 seconds. ':'Watch for about 15 seconds. ')+expected;
+    $('guidedFailure').textContent=pattern==='edge'&&!edgeCount?'':'Example of a mismatch · '+failure;
     $('guidedPanel').disabled=deploying||activeHold;
     $('guidedPanel').hidden=pattern!=='panel'&&pattern!=='rotation';
     $('guidedPanel').labels[0].hidden=$('guidedPanel').hidden;
@@ -394,7 +408,7 @@
   $('guidedPrev').onclick=()=>guidedStep(guidedIndex-1);
   $('guidedNext').onclick=()=>guidedStep(guidedIndex+1);
   $('guidedHelp').onclick=()=>{
-    const pattern=guidedTests[guidedIndex][2];
+    const pattern=guidedTests[guidedIndex][3];
     $('testPattern').value=pattern;
     if(pattern==='edge'){
       $('edgeFilter').value='all';
@@ -406,7 +420,7 @@
   }
   $('guidedRun').onclick=async()=>{
     const index=guidedIndex;
-    const pattern=guidedTests[index][2];
+    const pattern=guidedTests[index][3];
     let body;
     if(pattern==='edge')body={pattern:'edge-sequence',pairs:guidedEdges().map(pair=>[pair.first.address,pair.second.address])};
     else if(pattern==='rotation')body={rotation:ports.map(port=>selectedZone(H.mod(-port)).address)};

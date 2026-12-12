@@ -18,6 +18,8 @@ SIX_COLORS = (RED, GREEN, (0, 0, 25), (17, 8, 0), (12, 0, 13), (0, 12, 13))
 DDP_PORT = 4048
 CHANNEL_LIMIT = 25
 CHUNK_BYTES = 1440
+VISUAL_SECONDS = 15
+DDP_FRAME_INTERVAL = 0.15
 
 
 def ddp_packets(pixels):
@@ -296,6 +298,12 @@ def restore_json(client, snapshot):
         raise RuntimeError('WLED state readback differs after restoration')
 
 
+def visual_frame_seconds(body, frame_count):
+    if body.get('pattern') == 'edge-sequence':
+        return 10
+    return VISUAL_SECONDS / frame_count
+
+
 def run_json(client, body, pause, recovery, trace):
     m = body['map']
     identify = body.get('purpose') == 'identify' and (body.get('pattern') == 'panel' or 'addresses' in body)
@@ -322,6 +330,7 @@ def run_json(client, body, pause, recovery, trace):
                 'state': {key: state[key] for key in ('on', 'bri', 'ps')}, 'segment': segment}
     if recovery:
         recovery(snapshot)
+    frame_seconds = visual_frame_seconds(body, len(payloads))
     try:
         for index, payload in enumerate(payloads):
             if index and client.get('/json/info').get('live'):
@@ -334,8 +343,7 @@ def run_json(client, body, pause, recovery, trace):
                         or not any(seg.get('id') == segment['id'] and seg.get('frz')
                                    for seg in receipt['seg'])):
                     raise RuntimeError('WLED did not report the expected frozen diagnostic segment and brightness')
-            pause(3 if len(payloads) == 1 or body.get('pattern') == 'edge-sequence'
-                  else 0.55 if 'rotation' in body else 0.25)
+            pause(frame_seconds)
     finally:
         try:
             restore_json(client, snapshot)
@@ -434,12 +442,14 @@ def run(client, body, send_frame=None, pause=time.sleep, recovery=None, trace=No
     lor, frames, addressing, _ = prepare(client, body, trace)
     sender = send_frame or send_ddp
     source = ddp_source(client.ip) if send_frame is None else None
+    frame_seconds = visual_frame_seconds(body, len(frames))
+    repeats = math.ceil(frame_seconds / DDP_FRAME_INTERVAL)
+    interval = frame_seconds / repeats
     with realtime(client, lor, source):
         for packets in frames:
-            repeats = 20 if len(frames) == 1 else 4 if body.get('rotation') is not None else 2
             for _ in range(repeats):
                 sender(client.ip, packets)
-                pause(0.15)
+                pause(interval)
         confirm_realtime(client, source)
     return addressing
 

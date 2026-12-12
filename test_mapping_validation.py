@@ -156,9 +156,12 @@ class MappingValidationTests(unittest.TestCase):
         c = self.controller
         c.runtime['bri']=255
         order = [4, 3, 2, 1, 0, 5]
-        c.run(rotation=order)
-        self.assertEqual(len(c.frames), 24)
-        for frame, address in zip(c.frames[::4], order):
+        delays = []
+        validation.run(c, {'map': MAP, 'rotation': order}, c.receive, pause=delays.append)
+        repeats = math.ceil(2.5 / validation.DDP_FRAME_INTERVAL)
+        self.assertAlmostEqual(sum(delays), 15)
+        self.assertEqual(len(c.frames), repeats * 6)
+        for frame, address in zip(c.frames[::repeats], order):
             self.assertEqual(frame.index(25), address * 3 + 1)
             self.assertEqual(frame.count(25), 1)
         self.assertEqual(len(c.writes), 3)
@@ -274,6 +277,19 @@ class MappingValidationTests(unittest.TestCase):
         c.cfg['if']['live']['mso'] = True
         c.cfg['light']['gc']['col'] = 1
         return c
+
+    def test_json_holds_static_patterns_and_each_edge_pair(self):
+        c = self.json_ready(False)
+        for body, expected in [
+            ({'pattern':'alternating'}, [15]),
+            ({'rotation':[0,1,2,3,4,5]}, [2.5]*6),
+            ({'pattern':'edge-sequence','pairs':[[0,1],[4,5]]}, [10,10]),
+            ({'pattern':'column'}, [5]*3),
+        ]:
+            with self.subTest(body=body):
+                delays = []
+                validation.run(c, {'map':MAP,'transport':'json',**body}, pause=delays.append)
+                self.assertEqual(delays, expected)
 
     def test_json_alternating_canonical_and_raw_vs_mapped(self):
         c = self.json_ready(False)

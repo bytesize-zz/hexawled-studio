@@ -153,6 +153,13 @@ for(const flat of [false,true]){
     assert.deepEqual(sorted.at(0).rgb,[25,0,0]);
     assert.deepEqual(sorted.at(-1).rgb,[0,0,25]);
   }
+  const diagonalRows=Gradient.sample(project,panels,compact,'diagonal')
+    .sort((a,b)=>(a.physicalX+a.physicalY)-(b.physicalX+b.physicalY));
+  assert.deepEqual(diagonalRows[0].rgb,[25,0,0]);
+  assert.deepEqual(diagonalRows.at(-1).rgb,[0,0,25]);
+  const radialRows=Gradient.sample(project,panels,compact,'radial');
+  assert.ok(radialRows.some(zone=>zone.rgb.join(',')==='25,0,0'));
+  assert.ok(radialRows.some(zone=>zone.rgb.join(',')==='0,0,25'));
   const swapped={...compact,map:compact.map.slice().reverse()};
   assert.deepEqual(Gradient.sample(project,panels,compact,'diagonal').map(z=>z.rgb),
     Gradient.sample(project,panels,swapped,'diagonal').map(z=>z.rgb));

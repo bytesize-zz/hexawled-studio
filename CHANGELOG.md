@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Normalize diagonal and radial gradients to the occupied wall positions so sparse layouts use the full color range.
+- Hold static diagnostics for 15 seconds, allow 15 seconds for each rotation sequence and 10 seconds per guided shared-edge pair. Show expected results and example mismatches during guided checks.
+
 - Split the interface into Setup & Installation, optional guided Installation Validation and directly accessible Advanced Troubleshooting. Preserve the existing project format and storage keys.
 - Use WLED JSON individual pixels for basic tests, with verified raw and mapped addressing, a shared physical RGB buffer, and recovery after an interrupted diagnostic. Retain bounded DDP for comparison and held gradients.
 - Add geometry-independent alternating zones, six colors, split patterns, moving rows and columns, and reference comparison exports.
