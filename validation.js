@@ -1,254 +1,435 @@
 'use strict';
 
 (() => {
-  let panels, matrix, edges, layoutKey, gradient;
-  let mode = 'zone', holdingGradient = false, gradientRequest = 0;
-  const outcomes = new Map();
-  const outcomeButtons = [['validationPass', 'Passed'], ['validationFail', 'Failed'], ['validationSkip', 'Skipped']];
-  const ports = Array.from({length: 6}, (_, i) => i);
+  const patternNames = {
+    address:'Single physical address', panel:'Identify panel', zone:'Single connector edge',
+    alternating:'Alternating red and dark zones', six:'Six colors on one panel',
+    rotation:'Clockwise / counterclockwise sequence', edge:'Shared edge',
+    'vertical-split':'Vertical red / blue split', 'horizontal-split':'Horizontal red / blue split',
+    column:'Moving matrix column', row:'Moving matrix row', horizontal:'Horizontal gradient',
+    vertical:'Vertical gradient', diagonal:'Diagonal gradient', radial:'Radial gradient',
+    blackout:'Temporary blackout'
+  };
+  const gradients = ['horizontal','vertical','diagonal','radial'];
+  const spatial = [...gradients, 'vertical-split', 'horizontal-split'];
+  const ports = [0,1,2,3,4,5];
+  const mapNames = {
+    project:'Saved project mapping', compact:'Compact lattice', corrected:'2:3 aspect correction',
+    'pitch-60':'Isotropic · pitch 60', 'pitch-55':'Isotropic · pitch 55', 'pitch-50':'Isotropic · pitch 50',
+    'pitch-45':'Isotropic · pitch 45', 'pitch-40':'Isotropic · pitch 40'
+  };
+  const sharedOutcomes = new Map();
+  const outcomeButtons = [['validationPass','Passed'],['validationFail','Failed'],['validationSkip','Skipped']];
+  let panels, projectMap, analyses, edges, currentMap, lastProject, log, reference;
+  let guidedIndex = 0, heldPoll = 0;
 
-  function selectedZone(connector = +$('validationPort').value) {
-    const index = +$('validationPanel').value;
-    const zone = H.portZone(s, connector);
-    return {panel: index + 1, connector, zone, address: index * 6 + zone,
-      edge: H.portEdge(panels[index].input, connector)};
+  opt($('testPattern'),Object.entries(patternNames));
+  $('testPattern').value='alternating';
+  opt($('validationPort'),ports.map(port=>[port,`Connector ${port}`]));
+
+  function filterEdges(){
+    const filter=$('edgeFilter').value;
+    const visible=edges.flatMap((pair,index)=>{
+      if(filter!=='all' && pair.electrical!==(filter==='electrical'))return [];
+      return [[index,`${pair.first.panel} · ${pair.first.connector} ↔ ${pair.second.panel} · ${pair.second.connector} · ${pair.electrical?'electrical':'physical only'}`]];
+    });
+    const old=$('validationEdge').value;
+    opt($('validationEdge'),visible);
+    if(visible.some(([index])=>String(index)===old))$('validationEdge').value=old;
   }
 
-  function rotationOrder() {
-    const start = +$('validationPort').value;
-    const step = +$('validationDirection').value * (back() ? 1 : -1);
-    return ports.map(i => H.mod(start + i * step));
+  function selectedZone(connector){
+    return {panel:session.panel+1, connector, zone:H.portZone(s,connector),
+      address:session.panel*6+H.portZone(s,connector), edge:H.portEdge(panels[session.panel].input,connector)};
   }
-
-  function edgeLine(overlay, endpoint, radius, width) {
-    const [x,y] = center(panels[endpoint.panel - 1]);
-    const [cx,cy] = edgePoint(x,y,endpoint.edge,radius);
-    const [a,b] = edgePoint(0,0,H.mod(endpoint.edge + 1),44);
-    const [c,d] = edgePoint(0,0,H.mod(endpoint.edge - 1),44);
-    const dx = (a - c) / Math.sqrt(3), dy = (b - d) / Math.sqrt(3);
-    overlay.append(svg('line',{x1:cx-dx,y1:cy-dy,x2:cx+dx,y2:cy+dy,
-      stroke:'#ffdc95','stroke-width':width,'stroke-linecap':'round'}));
+  function rotationOrder(){
+    const start=+$('validationPort').value;
+    const increment=+$('validationDirection').value*(back()?1:-1);
+    return ports.map(i=>H.mod(start+i*increment));
   }
-
-  function describe(zone) {
+  function describe(zone){
     return `Panel ${zone.panel}, connector ${zone.connector} · zone ${zone.zone} · LED ${zone.address}`;
   }
+  function edgeLine(overlay,endpoint,radius){
+    const [x,y]=center(panels[endpoint.panel-1]);
+    const [cx,cy]=edgePoint(x,y,endpoint.edge,radius);
+    const [a,b]=edgePoint(0,0,H.mod(endpoint.edge+1),44);
+    const [c,d]=edgePoint(0,0,H.mod(endpoint.edge-1),44);
+    const dx=(a-c)/Math.sqrt(3),dy=(b-d)/Math.sqrt(3);
+    overlay.append(svg('line',{x1:cx-dx,y1:cy-dy,x2:cx+dx,y2:cy+dy,
+      stroke:'#ffdc95','stroke-width':8,'stroke-linecap':'round'}));
+  }
+  function spatialPreview(pattern){
+    const preview=$('gradientPreview');
+    const framePreview=HexaGradient.sample(s,panels,currentMap,pattern);
+    preview.setAttribute('viewBox',$('wall').getAttribute('viewBox'));
+    preview.setAttribute('aria-label',`Expected ${patternNames[pattern]} · ${back()?'rear':'front'} view`);
+    preview.replaceChildren(...panels.map(panel=>{
+      const [x,y]=center(panel);
+      return svg('polygon',{points:poly(x,y),fill:'#303b56',stroke:'#70809e','stroke-width':3});
+    }));
+    const rows=framePreview.map(({address,edge,physicalX,physicalY,column,row,rgb})=>{
+      const [x,y]=edgePoint(...center(panels[Math.floor(address/6)]),edge,Math.sqrt(3)*100/3);
+      const screen=rgb.map(value=>Math.round(255*value/HexaGradient.channelLimit));
+      const marker=svg('circle',{cx:x,cy:y,r:19,fill:`rgb(${screen.join(',')})`});
+      marker.append(svg('title',{},`LED ${address} · cell (${column}, ${row}) · RGB ${rgb.join(', ')}`));
+      preview.append(marker);
+      const tr=document.createElement('tr');
+      for(const value of [address,`${physicalX.toFixed(1)}, ${physicalY.toFixed(1)}`,
+        `${column}, ${row}`,rgb.join(', ')])tr.insertCell().textContent=value;
+      return tr;
+    });
+    $('gradientZoneTable').replaceChildren(...rows);
+  }
 
-  function show() {
-    const index = +$('validationEdge').value;
-    const pair = edges[index];
-    const zone = selectedZone();
-    $('validationZone').textContent = describe(zone);
-    $('validationPair').textContent = pair
-      ? [pair.electrical ? 'Electrical link' : 'Physical contact only',
-        ...[pair.first,pair.second].map(end=>`${describe(end)} · (x ${end.x}, y ${end.y})`)].join(' / ')
-      : 'This layout has no shared edges.';
-    $('validationPrev').disabled = !pair || index === 0;
-    $('validationNext').disabled = !pair || index === edges.length - 1;
-    $('validationLightEdge').disabled = !pair;
-    for (const [id, result] of outcomeButtons) {
-      $(id).disabled = !pair;
-      $(id).setAttribute('aria-pressed', outcomes.get(index) === result);
+  function showPattern(){
+    const pattern=$('testPattern').value;
+    const zone=selectedZone(+$('validationPort').value);
+    const pair=$('validationEdge').value===''?null:edges[+$('validationEdge').value];
+    const edgeIndex=$('validationEdge').selectedIndex;
+    const order=rotationOrder();
+    $('advancedPanelControls').hidden=!['panel','zone','six','rotation'].includes(pattern);
+    $('addressControls').hidden=pattern!=='address';
+    $('portControls').hidden=pattern!=='zone'&&pattern!=='rotation';
+    $('rotationControls').hidden=pattern!=='rotation';
+    $('edgeControls').hidden=pattern!=='edge';
+    $('validationPrev').disabled=edgeIndex<=0;
+    $('validationNext').disabled=edgeIndex<0||edgeIndex===$('validationEdge').length-1;
+    $('runPattern').disabled=activeHold||(pattern==='edge'&&!pair);
+    $('validationTotals').textContent=edges.length
+      ? `${sharedOutcomes.size} of ${edges.length} shared edges reviewed` : '';
+    for(const [id,result] of outcomeButtons){
+      $(id).disabled=!pair;
+      $(id).setAttribute('aria-pressed',!!pair&&sharedOutcomes.get(pair)===result);
     }
-    $('validationTotals').textContent = edges.length
-      ? outcomeButtons.map(([, result])=>`${[...outcomes.values()].filter(v=>v===result).length} ${result.toLowerCase()}`)
-        .concat(`${edges.length - outcomes.size} unreviewed`).join(' · ')
-      : '';
-    const order = rotationOrder();
-    $('validationRotation').textContent = 'Connectors ' + order.join(' → ');
+
+    const descriptions={
+      zone:describe(zone), rotation:'Connectors '+order.join(' → '),
+      edge:pair?[pair.electrical?'Electrical link':'Physical contact only',...([pair.first,pair.second].map(end=>{
+        const cell=currentMap.map.indexOf(end.address);
+        return `${describe(end)} · cell (${cell%currentMap.width}, ${Math.floor(cell/currentMap.width)})`;
+      }))].join(' / '):'There are no shared edges in this filter.',
+      alternating:'Every panel repeats red, dark, red, dark, red, dark in address order.',
+      six:'Red → green → blue → amber → magenta → cyan in address order.'
+    };
+    $('patternDescription').textContent=descriptions[pattern]||'';
+    $('spatialPreview').hidden=!spatial.includes(pattern);
+    if(spatial.includes(pattern))spatialPreview(pattern);
+
+    const isDDP=$('transport').value==='ddp';
+    const path=$('addressing').value;
+    $('pathHelp').textContent=isDDP
+      ? 'DDP uses the realtime settings. Raw requires Respect LED Maps off. Mapped requires it on.'
+      : 'JSON uses the current segment. Raw requires a 1D identity map. Mapped requires the matching 2D map.';
+    if(path==='auto')$('pathHelp').textContent+=isDDP
+      ? ' Auto follows Respect LED Maps.' : ' Auto follows the controller layout mode.';
+    $('diagnosticMap').textContent=`Map · ${mapNames[$('mapChoice').value]} · ${currentMap.width} × ${currentMap.height}`;
+    $('holdPattern').hidden=!isDDP||!gradients.includes(pattern);
+    $('stopPattern').hidden=!activeHold;
+    for(const id of ['transport','addressing'])$(id).disabled=activeHold;
+    for(const option of $('testPattern').options)option.disabled=activeHold&&!gradients.includes(option.value);
 
     $('validationOverlay')?.remove();
-    const overlay = svg('g',{id:'validationOverlay','pointer-events':'none','aria-hidden':'true'});
-    if (mode === 'zone') {
-      edgeLine(overlay,zone,82,8);
-    } else if (mode === 'edge' && pair) {
-      // The midpoint at the ideal hex apothem spans the visual gutter between panels.
-      edgeLine(overlay,pair.first,Math.sqrt(3)*50,8);
-    } else if (mode === 'rotation') {
-      const current = selectedZone(order[0]);
-      edgeLine(overlay,current,82,8);
-      const [x,y] = center(panels[current.panel-1]);
-      order.forEach((port,i)=>{
-        const [cx,cy] = edgePoint(x,y,H.portEdge(panels[current.panel-1].input,port),108);
-        overlay.append(svg('text',{x:cx,y:cy+5,'text-anchor':'middle',fill:'#ffdc95',
-          'font-size':18,'font-weight':700},i+1));
-      });
+    if(view.area!=='advanced'||view.detail!=='patterns')return;
+    const overlay=svg('g',{id:'validationOverlay','pointer-events':'none','aria-hidden':'true'});
+    if(pattern==='zone'||pattern==='rotation')edgeLine(overlay,zone,82);
+    if(pattern==='edge'&&pair)edgeLine(overlay,pair.first,Math.sqrt(3)*50);
+    if(pattern==='address'){
+      const address=+$('physicalAddress').value,panel=Math.floor(address/6);
+      edgeLine(overlay,{panel:panel+1,edge:H.zoneEdge(s,panels[panel].input,address%6)},82);
     }
     $('wall').append(overlay);
   }
 
-  function showGradient() {
-    gradient = HexaGradient.sample(s,panels,matrix,$('validationGradient').value);
-    const preview = $('gradientPreview');
-    preview.setAttribute('viewBox',$('wall').getAttribute('viewBox'));
-    preview.setAttribute('aria-label',`Expected ${$('validationGradient').value} gradient · ${back() ? 'rear' : 'front'} view`);
-    preview.replaceChildren(...panels.map(panel=>{
-      const [x,y] = center(panel);
-      return svg('polygon',{points:poly(x,y),fill:'#303b56',stroke:'#70809e','stroke-width':3});
-    }));
-    const radius = Math.sqrt(3) * 100 / 3;
-    const rows = gradient.map(({address,edge,physicalX,physicalY,column,row,rgb})=>{
-      const [x,y] = edgePoint(...center(panels[Math.floor(address/6)]),edge,radius);
-      const screen = rgb.map(value=>Math.round(255*value/HexaGradient.channelLimit));
-      const marker = svg('circle',{cx:x,cy:y,r:19,fill:`rgb(${screen.join(',')})`});
-      marker.append(svg('title',{},`LED ${address} · matrix (${column}, ${row}) · RGB ${rgb.join(', ')}`));
-      preview.append(marker);
-      const tr = document.createElement('tr');
-      for (const value of [address,`${physicalX.toFixed(1)}, ${physicalY.toFixed(1)}`,
-        `${column}, ${row}`,rgb.join(', ')]) {
-        tr.insertCell().textContent = value;
+  function matrixView(){
+    const table=$('matrixMetrics');
+    table.replaceChildren();
+    for(const [name,x] of analyses){
+      const tr=table.insertRow();
+      const distances=x.distances.map(pair=>pair.cells);
+      for(const value of [mapNames[name],`${x.width} × ${x.height}`,x.virtual,x.occupied,x.empty,
+        `${x.occupancy.toFixed(1)}%`,`${x.unique} / ${x.missing.length} / ${x.duplicates}`,x.collisions,
+        `${x.distortion.toFixed(2)}%`,`${Math.min(...distances).toFixed(2)}–${Math.max(...distances).toFixed(2)}`]){
+        tr.insertCell().textContent=value;
       }
-      return tr;
-    });
-    $('gradientZoneTable').replaceChildren(...rows);
-    $('gradientZoneSummary').textContent = `Expected RGB for all ${gradient.length} zones`;
-  }
-
-  function showGradientPathHelp() {
-    $('gradientPathHelp').textContent = $('validationGradientPath').value === 'matrix'
-      ? 'Requires the deployed 2D map and Respect LED Maps on in WLED realtime settings.'
-      : 'Requires 1D installation mode and Respect LED Maps off in WLED realtime settings.';
-  }
-
-  renderValidation = (layout, map) => {
-    panels = layout;
-    matrix = map;
-    const key = JSON.stringify([s.input,s.links,s.zoneOffset,s.direction,s.flat,s.aspect]);
-    if (layoutKey !== key) {
-      const panel = Math.min(+$('validationPanel').value, panels.length - 1);
-      const edge = layoutKey === undefined ? 0 : +$('validationEdge').value;
-      const connector = $('validationPort').value;
-      layoutKey = key;
-      edges = H.edgeAdjacencies(s,panels,matrix);
-      outcomes.clear();
-      $('validationStatus').textContent = '';
-      opt($('validationPanel'), panels.map((_,i)=>[i,`Panel ${i+1}`]));
-      opt($('validationPort'), ports.map(i=>[i,`Connector ${i}`]));
-      opt($('validationEdge'), edges.map(({first:a,second:b,electrical},i)=>
-        [i,`${a.panel} · ${a.connector} ↔ ${b.panel} · ${b.connector} · ${electrical ? 'electrical' : 'physical only'}`]));
-      $('validationPanel').value = panel;
-      $('validationPort').value = connector || 0;
-      if (edges.length) $('validationEdge').value = Math.min(edge,edges.length-1);
-      $('validationEdge').disabled = !edges.length;
     }
-    show();
-    showGradient();
+    const cv=$('mapCanvas'), scale=Math.max(2,Math.min(15,Math.floor(700/currentMap.width)));
+    cv.width=currentMap.width*scale;cv.height=currentMap.height*scale;
+    const ctx=cv.getContext('2d');
+    currentMap.map.forEach((id,j)=>{
+      ctx.fillStyle=id<0?'#111722':`hsl(${Math.floor(id/6)*137.5%360} 70% ${45+(id%6)*5}%)`;
+      ctx.fillRect(j%currentMap.width*scale,Math.floor(j/currentMap.width)*scale,scale,scale);
+    });
+    $('json').textContent=JSON.stringify(currentMap);
+    $('mapstatus').textContent=`${mapNames[$('mapChoice').value]} · ${currentMap.width} × ${currentMap.height}`;
+  }
+
+  drawTools=(layout,map)=>{
+    panels=layout;
+    projectMap=map;
+    if(lastProject!==projectKey){
+      lastProject=projectKey;
+      const previousChoice=$('mapChoice').value;
+      analyses=HexaMatrix.compare(s,panels);
+      opt($('mapChoice'),[['project',mapNames.project],...[...analyses].flatMap(([name,value])=>
+        value.map&&JSON.stringify(value.map)!==JSON.stringify(projectMap)?[[name,mapNames[name]]]:[])]);
+      if([...$('mapChoice').options].some(o=>o.value===previousChoice))$('mapChoice').value=previousChoice;
+      edges=H.edgeAdjacencies(s,panels,map);
+      sharedOutcomes.clear();
+      filterEdges();
+      opt($('physicalAddress'),Array.from({length:panels.length*6},(_,address)=>[address,`${address} · panel ${Math.floor(address/6)+1}, zone ${address%6}`]));
+      $('validationStatus').textContent='';
+      $('guidedStatus').textContent='';
+      delete $('guidedStatus').dataset.failed;
+      $('diagnosticLog').textContent='No test run yet.';
+      $('exportDiagnostic').disabled=true;
+      $('referenceDiagnostic').disabled=true;
+      $('comparisonStatus').textContent='';
+      reference=log=null;
+      guidedIndex=0;
+    }
+    currentMap=analyses.get($('mapChoice').value)?.map||projectMap;
+    if(view.area==='advanced'&&view.detail==='matrix')matrixView();
+    if(view.area==='advanced'&&view.detail==='patterns')showPattern();
+    if(view.area==='validation')renderGuided();
   };
 
-  function select(kind) {
-    mode = kind;
-    show();
-  }
-  function navigate(step) {
-    $('validationEdge').value = +$('validationEdge').value + step;
-    select('edge');
+  function patternBody(pattern,matrix=currentMap){
+    const panel=session.panel;
+    if(pattern==='address')return {addresses:[+$('physicalAddress').value]};
+    if(pattern==='zone')return {addresses:[selectedZone(+$('validationPort').value).address]};
+    if(pattern==='rotation')return {rotation:rotationOrder().map(port=>selectedZone(port).address)};
+    if(pattern==='edge'){
+      const pair=edges[+$('validationEdge').value];
+      return {addresses:[pair.first.address,pair.second.address]};
+    }
+    if(spatial.includes(pattern)){
+      const sample=HexaGradient.sample(s,panels,matrix,pattern);
+      return {gradient:{rgb:sample.map(zone=>zone.rgb)}};
+    }
+    return {pattern,panel};
   }
 
-  function run(task) {
-    withControllerControls(async()=>{
-      try {
-        await task();
-      } catch (e) {
-        $('validationStatus').textContent = e.message;
+  async function sendPattern(status,body,map,technical=false){
+    return withControllerControls(async()=>{
+      const request={transport:'json',path:'auto',...body,map,trace:technical};
+      if(technical)log=null;
+      status.textContent=technical?'Sending diagnostic…':'Look at the wall while the test runs.';
+      try{
+        const response=await api('mapping-validation',request,true);
+        if(technical){
+          log={request,response};
+          showComparison();
+          $('diagnosticLog').textContent=JSON.stringify(log,null,2);
+          $('exportDiagnostic').disabled=false;
+        }
+        if(!response.success)throw Error(response.message);
+        status.textContent=technical?response.log[0]+' Confirm the light output on the wall.':'Test ended. Record what you saw.';
+        return true;
+      }catch(error){
+        if(technical&&!log){
+          log={request,error:error.message};
+          showComparison();
+          $('diagnosticLog').textContent=JSON.stringify(log,null,2);
+          $('exportDiagnostic').disabled=false;
+        }
+        status.textContent=error.message;
+        return false;
       }
     });
   }
-  async function send(body) {
-    const result = await api('mapping-validation',{...body,map:matrix});
-    return result.log[0];
-  }
-  function illuminate(kind,addresses) {
-    select(kind);
-    run(async()=>{
-      $('validationStatus').textContent = `Lighting physical address${addresses.length===1 ? '' : 'es'} ${addresses.join(' and ')}…`;
-      await send({addresses});
-      $('validationStatus').textContent = 'Raw physical address test ended. WLED resumed.';
-    });
-  }
 
-  $('validationPanel').onchange = $('validationPort').onchange = ()=>select('zone');
-  $('validationEdge').onchange = ()=>select('edge');
-  $('validationDirection').onchange = ()=>select('rotation');
-  $('validationPrev').onclick = ()=>navigate(-1);
-  $('validationNext').onclick = ()=>navigate(1);
-  for (const [id, result] of outcomeButtons) {
-    $(id).onclick = ()=>{
-      outcomes.set(+$('validationEdge').value,result);
-      select('edge');
+  for(const [id,zone] of [['identify',null],['zone0',0],['zone1',1]]){
+    $(id).onclick=async()=>{
+      const body=zone===null?{pattern:'panel',panel:session.panel}:{addresses:[session.panel*6+zone]};
+      const sent=await sendPattern($('teststatus'),{...body,purpose:'identify'},projectMap);
+      $('identifyHelp').hidden=sent!==false;
+      $('setupInstallMode').hidden=!/map|matrix|segment|physical addresses/i.test($('teststatus').textContent);
     };
   }
-  $('validationLightZone').onclick = ()=>illuminate('zone',[selectedZone().address]);
-  $('validationLightEdge').onclick = ()=>{
-    const {first,second} = edges[+$('validationEdge').value];
-    illuminate('edge',[first.address,second.address]);
-  };
-  $('validationPlay').onclick = ()=>{
-    select('rotation');
-    run(async()=>{
-      const order = rotationOrder();
-      $('validationStatus').textContent = 'Lighting connectors ' + order.join(' → ') + '…';
-      await send({rotation:order.map(port=>selectedZone(port).address)});
-      $('validationStatus').textContent = 'Rotation test ended. WLED resumed.';
-    });
-  };
-  function updateGradientStatus(state, followServer=false) {
-    holdingGradient = state.active;
-    $('validationStopGradient').disabled = !state.active;
-    $('validationGradientPath').disabled = state.active;
-    $('ip').disabled = state.active;
-    $('load').disabled = state.active;
-    if (state.active && followServer && ($('validationGradient').value !== state.name
-      || $('validationGradientPath').value !== state.path)) {
-      $('validationGradient').value = state.name;
-      $('validationGradientPath').value = state.path;
-      showGradientPathHelp();
-      showGradient();
+  $('runPattern').onclick=()=>sendPattern($('validationStatus'),
+    {...patternBody($('testPattern').value),transport:$('transport').value,path:$('addressing').value},currentMap,true);
+  function showComparison(){
+    const latest=log?.response?.success?log.response.trace:null;
+    $('referenceDiagnostic').disabled=!latest;
+    const status=$('comparisonStatus');
+    if(!reference){status.textContent='';return;}
+    const baseline=reference.response.trace;
+    if(log===reference||!latest){
+      status.textContent=`Reference pinned · ${baseline.transport} · ${baseline.path}.`;
+      return;
     }
-    $('gradientStatus').textContent = state.active
-      ? `${state.name[0].toUpperCase()+state.name.slice(1)} gradient is on. Choose another pattern or press Stop.`
-      : state.problem || '';
+    const differences=latest.physicalRGB.filter((rgb,index)=>rgb.some((value,channel)=>value!==baseline.physicalRGB[index][channel])).length;
+    status.textContent=`${baseline.transport} / ${baseline.path} → ${latest.transport} / ${latest.path}. `
+      + `${differences} physical target addresses differ in the first frame. Compare the observed light on the wall.`;
   }
-
-  async function checkGradientStatus() {
-    if (deploying || !validIP(s.ip)) return;
-    const guard = ++gradientRequest;
-    try {
-      const state = await api('gradient');
-      if (guard === gradientRequest) updateGradientStatus(state,true);
-    } catch (e) {
-      if (holdingGradient && guard === gradientRequest) $('gradientStatus').textContent = e.message;
-    }
+  $('referenceDiagnostic').onclick=()=>{reference=log;showComparison();};
+  $('exportDiagnostic').onclick=()=>download('hexawled-diagnostic.json',{reference,lastRun:log});
+  for(const id of ['validationPort','validationDirection','physicalAddress','validationEdge','transport','addressing']){
+    $(id).onchange=showPattern;
   }
-
-  async function controlGradient(body) {
-    const guard = ++gradientRequest;
-    try {
-      const state = await withControllerControls(()=>api('gradient',body));
-      if (!state || guard !== gradientRequest) return;
-      updateGradientStatus(state);
-      if (body.stop) $('gradientStatus').textContent = 'Gradient stopped. WLED resumed.';
-    } catch (e) {
-      if (guard === gradientRequest) $('gradientStatus').textContent = e.message;
-    }
-  }
-
-  function sendGradient() {
-    const name = $('validationGradient').value;
-    const path = $('validationGradientPath').value;
-    controlGradient({name,map:matrix,gradient:{path,rgb:gradient.map(zone=>zone.rgb)}});
-  }
-
-  $('validationGradient').onchange = ()=>{
-    showGradient();
-    if (holdingGradient) sendGradient();
+  $('testPattern').onchange=()=>{
+    showPattern();
+    if(activeHold&&gradients.includes($('testPattern').value))startHold();
   };
-  $('validationGradientPath').onchange = showGradientPathHelp;
-  $('validationSendGradient').onclick = sendGradient;
-  $('validationStopGradient').onclick = ()=>controlGradient({stop:true});
-  $('ip').addEventListener('change',checkGradientStatus);
-  window.addEventListener('focus',checkGradientStatus);
-  setInterval(()=>{if(holdingGradient)checkGradientStatus();},3000);
-  showGradientPathHelp();
-  renderValidation(H.layout(s),H.map(s));
-  checkGradientStatus();
+  $('edgeFilter').onchange=()=>{filterEdges();showPattern();};
+  for(const [id,delta] of [['validationPrev',-1],['validationNext',1]]){
+    $(id).onclick=()=>{$('validationEdge').selectedIndex+=delta;showPattern();};
+  }
+  for(const [id,result] of outcomeButtons){
+    $(id).onclick=()=>{sharedOutcomes.set(edges[+$('validationEdge').value],result);showPattern();};
+  }
+
+  function holdState(result,follow){
+    const wasHolding=activeHold;
+    setHold(result.active);
+    if(result.active&&follow){
+      $('transport').value='ddp';
+      $('testPattern').value=result.name;
+      $('addressing').value=result.path;
+    }
+    if(!result.active&&wasHolding)$('validationStatus').textContent='DDP stopped. WLED resumed.';
+    if(result.active)$('validationStatus').textContent=`DDP · ${result.addressing||result.path}. Pattern running, up to five minutes.`;
+    else if(result.problem)$('validationStatus').textContent=result.problem;
+    showPattern();
+  }
+  refreshHold=async()=>{
+    if(deploying||!validIP(s.ip))return;
+    const version=++heldPoll, ip=s.ip;
+    try{
+      const result=await api('gradient');
+      if(version===heldPoll && ip===s.ip && (result.active||activeHold||result.problem))holdState(result,true);
+    }catch(error){
+      if(activeHold)$('validationStatus').textContent=error.message;
+    }
+  };
+  async function controlHold(body){
+    ++heldPoll;
+    try{
+      const result=await withControllerControls(()=>api('gradient',body));
+      if(!result)return;
+      holdState(result,false);
+      if(body.stop)$('validationStatus').textContent='DDP stopped. WLED resumed.';
+    }catch(error){$('validationStatus').textContent=error.message;}
+  }
+  function startHold(){
+    const name=$('testPattern').value;
+    const {gradient}=patternBody(name);
+    controlHold({name,map:currentMap,gradient:{...gradient,path:$('addressing').value}});
+  }
+  $('holdPattern').onclick=startHold;
+  $('stopPattern').onclick=()=>controlHold({stop:true});
+  window.addEventListener('focus',refreshHold);
+  setInterval(()=>{if(activeHold)refreshHold();},3000);
+
+  $('mapChoice').onchange=render;
+  $('downloadMap').onclick=()=>{
+    const blob=new Blob([JSON.stringify(currentMap)],{type:'application/json'});
+    const url=URL.createObjectURL(blob), anchor=document.createElement('a');
+    anchor.download='ledmap.json';anchor.href=url;anchor.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };
+  $('copyMap').onclick=async()=>{
+    try{await navigator.clipboard.writeText(JSON.stringify(currentMap));$('mapstatus').textContent='Map copied.';}
+    catch(error){$('mapstatus').textContent='Clipboard unavailable. Download the map instead.';}
+  };
+  $('exportMatrix').onclick=()=>download('hexawled-matrix-comparison.json',Object.fromEntries(analyses));
+  $('applyCandidate').onclick=()=>deployMode('operation',currentMap);
+  $('inspectController').onclick=()=>withControllerControls(async()=>{
+    try{
+      const result=await api('inspect');
+      $('controllerDetails').textContent=JSON.stringify(result,null,2);
+    }catch(error){$('controllerDetails').textContent=error.message;}
+  });
+
+  const guidedTests=[
+    ['Identify a panel','Only the selected panel should light green.','panel'],
+    ['Verify individual RGBIC zones','Look for alternating red and dark zones on each panel. Use a single-zone test if diffusion makes the pattern hard to distinguish.','alternating'],
+    ['Verify panel rotation','Follow the six edges clockwise from connector 0 on the illuminated front.','rotation'],
+    ['Verify representative shared edges','Look for two lit, facing edges. Studio tests an electrical pair and a physical-only pair when the layout has both.','edge'],
+    ['Verify spatial color distribution','Viewed from the front, the red and blue halves should meet along a vertical boundary across the wall.','vertical-split']
+  ];
+  const observations=[...document.querySelectorAll('[data-observation]')];
+
+  function guidedEdges(){
+    return [edges.find(pair=>pair.electrical),edges.find(pair=>!pair.electrical)].filter(Boolean);
+  }
+  function renderGuided(){
+    const [title,expected,pattern]=guidedTests[guidedIndex];
+    const observation=session.observations.get(guidedIndex);
+    $('guidedTitle').textContent=title;
+    $('guidedExpected').textContent=pattern==='edge'&&!guidedEdges().length?'This layout has no shared edges. Mark this step skipped.':expected;
+    $('guidedPanel').disabled=deploying||activeHold;
+    $('guidedPanel').hidden=pattern!=='panel'&&pattern!=='rotation';
+    $('guidedPanel').labels[0].hidden=$('guidedPanel').hidden;
+    $('guidedRun').disabled=deploying||activeHold||(pattern==='edge'&&!guidedEdges().length);
+    $('guidedProgress').replaceChildren(...guidedTests.map((test,index)=>{
+      const item=document.createElement('li'),button=document.createElement('button');
+      button.type='button';
+      button.className='step-link';
+      button.textContent=String(index+1);
+      const result=session.observations.get(index);
+      button.setAttribute('aria-label',test[0]+(result?', '+result:''));
+      if(index===guidedIndex)button.setAttribute('aria-current','step');
+      button.onclick=()=>guidedStep(index);
+      item.append(button);return item;
+    }));
+    for(const button of observations)button.setAttribute('aria-pressed',button.dataset.observation===observation);
+    const guidance={panel:'Check chain order and bus length.',alternating:'Compare one address and six colors on a panel.',
+      rotation:'Check connector order and calibration.',edge:'Check the two connectors and their chain relationship.',
+      'vertical-split':'Compare the split in raw and mapped modes.'};
+    $('guidedResult').textContent=observation
+      ? `Physical observation · ${observation}.`+(observation==='Failed'?' '+guidance[pattern]:'')
+      : 'Physical observation pending.';
+    $('guidedHelp').hidden=observation!=='Failed'&&$('guidedStatus').dataset.failed!=='true';
+    $('guidedNext').disabled=guidedIndex===guidedTests.length-1;
+    $('guidedPrev').disabled=guidedIndex===0;
+  }
+  function guidedStep(index){
+    guidedIndex=index;
+    $('guidedStatus').textContent='';
+    delete $('guidedStatus').dataset.failed;
+    renderGuided();
+  }
+  $('guidedPrev').onclick=()=>guidedStep(guidedIndex-1);
+  $('guidedNext').onclick=()=>guidedStep(guidedIndex+1);
+  $('guidedHelp').onclick=()=>{
+    const pattern=guidedTests[guidedIndex][2];
+    $('testPattern').value=pattern;
+    if(pattern==='edge'){
+      $('edgeFilter').value='all';
+      filterEdges();
+    }
+  };
+  for(const button of observations){
+    button.onclick=()=>{session.observations.set(guidedIndex,button.dataset.observation);renderGuided();};
+  }
+  $('guidedRun').onclick=async()=>{
+    const index=guidedIndex;
+    const pattern=guidedTests[index][2];
+    let body;
+    if(pattern==='edge')body={pattern:'edge-sequence',pairs:guidedEdges().map(pair=>[pair.first.address,pair.second.address])};
+    else if(pattern==='rotation')body={rotation:ports.map(port=>selectedZone(H.mod(-port)).address)};
+    else body=patternBody(pattern,projectMap);
+    const status=$('guidedStatus');
+    const sent=await sendPattern(status,body,projectMap);
+    if(guidedIndex===index){
+      status.dataset.failed=String(sent===false);
+      renderGuided();
+    }
+  };
+  $('checkConfiguration').onclick=()=>withControllerControls(async()=>{
+    const status=$('guidedConfig');
+    try{
+      const result=await api('check-project',{map:projectMap});
+      status.textContent='Automatic check passed. '+result.log[0]+'.';
+    }catch(error){status.textContent='Automatic check needs attention. '+error.message;}
+  });
+
+  renderViews=()=>{
+    if(view.area==='validation')renderGuided();
+    if(view.area==='advanced'&&view.detail==='patterns')showPattern();
+  };
+  render();
+  refreshHold();
 })();

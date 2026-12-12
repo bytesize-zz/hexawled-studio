@@ -1,0 +1,124 @@
+"""Headless browser regression with a simulated WLED API. Requires Chromium and ChromeDriver."""
+import json
+import shutil
+import subprocess
+import time
+import unittest
+import urllib.request
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+
+
+class QuietStatic(SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+
+@unittest.skipUnless(shutil.which('chromium') and shutil.which('chromedriver'), 'Chromium and ChromeDriver required')
+class StudioBrowserTests(unittest.TestCase):
+    @classmethod
+    def webdriver(cls, path, body=None, method=None):
+        data = None if body is None else json.dumps(body).encode()
+        request = urllib.request.Request(cls.driver + path, data=data, method=method,
+                                         headers={'Content-Type': 'application/json'})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.load(response)['value']
+
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parent
+        static = ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietStatic, directory=root))
+        worker = Thread(target=static.serve_forever, daemon=True)
+        worker.start()
+        cls.addClassCleanup(static.server_close)
+        cls.addClassCleanup(static.shutdown)
+        cls.site = 'http://127.0.0.1:' + str(static.server_port)
+        driver = subprocess.Popen(['chromedriver', '--port=0'], stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, text=True)
+        cls.addClassCleanup(driver.stdout.close)
+        cls.addClassCleanup(driver.wait, 10)
+        cls.addClassCleanup(driver.terminate)
+        for line in driver.stdout:
+            if 'started successfully' in line:
+                cls.driver = 'http://127.0.0.1:' + line.rsplit(' ', 1)[-1].strip().rstrip('.')
+                break
+        else:
+            raise RuntimeError('ChromeDriver failed to start')
+        result = cls.webdriver('/session', {'capabilities': {'alwaysMatch': {
+            'browserName': 'chrome', 'goog:chromeOptions': {'binary': shutil.which('chromium'),
+            'args': ['--headless', '--window-size=1280,950']}
+        }}})
+        cls.session = '/session/' + result['sessionId']
+        cls.addClassCleanup(cls.webdriver, cls.session, None, 'DELETE')
+
+    def js(self, script, *args):
+        return self.webdriver(self.session + '/execute/sync', {'script': script, 'args': args})
+
+    def wait(self, script):
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            value = self.js(script)
+            if value:
+                return value
+            time.sleep(0.05)
+        self.fail('Browser did not reach expected state: ' + script)
+
+    def test_setup_validation_and_advanced_share_saved_state(self):
+        self.webdriver(self.session + '/url', {'url': self.site})
+        self.assertEqual(self.js("return document.querySelector('[data-area]:not([hidden])').dataset.area"), 'setup')
+        self.assertTrue(self.js("return document.querySelector('[data-area=advanced]').hidden && document.querySelector('[data-area=validation]').hidden"))
+        fixture = json.loads((Path(__file__).parent / 'fixtures/installation-18.json').read_text())
+        self.js("localStorage.setItem('hexa-v3', JSON.stringify(arguments[0]))", {**fixture, 'ip':'192.0.2.1'})
+        self.webdriver(self.session + '/refresh', {})
+        self.wait("return document.getElementById('count').textContent === '18'")
+        self.js("""
+            window.calls = [];
+            window.confirm = () => true;
+            window.fetch = async (url, options={}) => {
+                const route=url.split('?')[0];
+                const body=options.body && JSON.parse(options.body);
+                window.calls.push({route,body});
+                const replies={
+                  '/api/info':{ver:'16.0.1',arch:'esp32',name:'Simulated WLED'},
+                  '/api/gradient':{active:false},
+                  '/api/deploy':{log:['Map and segment readback passed']},
+                  '/api/check-project':{log:['Configuration verified']},
+                  '/api/mapping-validation':{log:['JSON · mapped; state restored']}
+                };
+                if(!Object.hasOwn(replies,route))throw Error('Unexpected mocked route '+route);
+                return {ok:true,json:async()=>({success:true,...replies[route]})};
+            };
+            location.hash='#setup/identify';
+        """)
+        self.wait("return !document.querySelector('[data-step=identify]').hidden")
+        self.js("const select=$('testPanel');select.value=6;select.dispatchEvent(new Event('change'));$('identify').click();")
+        self.wait("return document.getElementById('teststatus').textContent.includes('Test ended')")
+        self.assertEqual(self.js("return calls.find(call=>call.route==='/api/mapping-validation').body.panel"), 6)
+        self.js("location.hash='#validation';")
+        self.wait("return !document.querySelector('[data-area=validation]').hidden")
+        self.assertEqual(self.js("return document.getElementById('guidedPanel').value"), '6')
+        self.js("document.querySelector('[data-observation=Failed]').click();")
+        self.assertTrue(self.js("return !document.getElementById('guidedHelp').hidden"))
+        self.js("document.getElementById('guidedHelp').click();")
+        self.wait("return !document.querySelector('[data-area=advanced]').hidden")
+        self.assertEqual(self.js("return [$('testPattern').value,$('validationPanel').value]"), ['panel', '6'])
+        self.js("location.hash='#advanced/matrix';")
+        self.wait("return !document.querySelector('[data-tool=matrix]').hidden")
+        self.assertTrue(self.js("return Array.from($('mapChoice').options).some(x=>x.value==='pitch-50')"))
+        self.js("$('mapChoice').value='pitch-50';$('mapChoice').dispatchEvent(new Event('change'));location.hash='#advanced/patterns';")
+        self.wait("return $('diagnosticMap').textContent.includes('24 × 24')")
+        self.js("location.hash='#setup/apply';")
+        self.wait("return !document.querySelector('[data-step=apply]').hidden")
+        self.js("$('applyMode').click();")
+        self.wait("return !document.querySelector('[data-step=confirm]').hidden")
+        self.js("$('confirmInstallation').click();")
+        self.wait("return !document.querySelector('[data-step=finish]').hidden")
+        self.assertEqual(self.js("return JSON.parse(localStorage.getItem('hexa-v3')).links.length"),17)
+        deploy = self.js("return calls.find(call=>call.route==='/api/deploy')")
+        self.assertEqual([deploy['body']['map']['width'],deploy['body']['map']['height']],[24,41])
+
+
+if __name__ == '__main__':
+    unittest.main()

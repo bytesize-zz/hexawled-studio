@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id), H=Hex;
 const fresh=()=>({version:2,model:'H6061',ip:'',input:4,links:[],zoneOffset:3,direction:1,verified:false,aspect:false,flat:false});
-let s=fresh(), migrationNotice='', renderValidation=()=>{};
+let s=fresh(), migrationNotice='';
 function validate(v){if(v.version!==2||v.model!=='H6061'||(v.ip!==''&&!validIP(v.ip))||typeof v.verified!=='boolean')throw Error('Invalid project');H.profile(v);H.map(v);}
 function upgrade(old){const v=H.migrate(old);validate(v);if(old.version===1&&JSON.stringify(old.links)!==JSON.stringify(v.links)){if(!confirm('Old layout uses different port directions. Rebuild from the saved physical output sequence? Exported map must be regenerated.'))throw Error('Migration cancelled; original saved layout retained.');migrationNotice='Legacy layout rebuilt from physical port sequence. Verify placement and zones before exporting.';}return v;}
 try{const old=JSON.parse(localStorage.getItem('hexa-v3')||localStorage.getItem('hexa-v1'));if(old)s=upgrade(old);}catch(e){migrationNotice='Could not restore old layout: '+e.message+' Original v0.2 storage remains untouched.';}
@@ -16,64 +16,328 @@ const back=()=>$('viewMode').value==='back';
 const center=p=>H.viewCenter(p,s.flat,back());
 const edgePoint=(x,y,e,r)=>H.viewEdge(x,y,e,r,s.flat,back());
 const poly=(x,y,r=96)=>Array.from({length:6},(_,i)=>`${x+r*Math.cos((i*60-90+(s.flat?30:0))*Math.PI/180)},${y+r*Math.sin((i*60-90+(s.flat?30:0))*Math.PI/180)}`).join(' ');
-function add(edge,port=+$('port').value){if(deploying)return;try{const candidate={...s,links:[...s.links,{port,edge}]};H.profile(candidate);s=candidate;render();}catch(e){$('instruction').textContent=e.message;}}
-function render(){const a=H.layout(s), m=H.map(s), last=a.at(-1), n=a.length, port=+$('port').value;
- $('ip').value=s.ip;opt($('inputEdge'),H.edgeNames(s).map((n,i)=>[i,n]));$('inputEdge').value=s.input;$('gridOrientation').value=s.flat?'flat':'point';$('zoneOffset').value=s.zoneOffset;$('direction').value=s.direction;$('verified').checked=s.verified;$('aspect').checked=s.aspect;
- const selectedPanel=$('testPanel').value===''?n-1:Math.max(0,Math.min(n-1,+$('testPanel').value));$('deploySummary').textContent=`Target: ${n} panels / ${n*6} physical zones / ${m.width} × ${m.height} virtual matrix (${m.map.length} cells)`;
- $('count').textContent=`${n} / 20`;$('zones').textContent=n*6;$('dims').textContent=`${m.width} × ${m.height}`;$('chain').textContent='Chain: input → '+(s.links.map(l=>l.port).join(' → ')||'first panel');$('profile').textContent=migrationNotice||`Front: ports 0–5 counterclockwise · Back: mirrored clockwise. Input = 0. Current H6061 calibration: zone 0 → connector ${zoneConnector(a[selectedPanel],0)}, zone 1 → connector ${zoneConnector(a[selectedPanel],1)}.`;$('undo').disabled=n===1;
- const ghosts=H.D.map(([dx,dy],edge)=>({x:last.x+dx,y:last.y+dy,edge})).filter(g=>n<20&&g.edge===H.portEdge(last.input,port)&&!a.some(v=>v.x===g.x&&v.y===g.y));
- $('addKnown').disabled=ghosts.length!==1;$('instruction').textContent=n===20?'Maximum prototype size reached.':ghosts.length?`Connect panel ${n} output ${port} to panel ${n+1} input 0.`:'Selected output is blocked by an installed panel.';
- const wall=$('wall');wall.replaceChildren();const cs=[...a,...ghosts].map(center), xs=cs.map(c=>c[0]),ys=cs.map(c=>c[1]);wall.setAttribute('viewBox',`${Math.min(...xs)-115} ${Math.min(...ys)-115} ${Math.max(...xs)-Math.min(...xs)+230} ${Math.max(...ys)-Math.min(...ys)+230}`);
- a.forEach((v,i)=>{const [x,y]=center(v);if(i){const [px,py]=center(a[i-1]);wall.append(svg('line',{x1:px,y1:py,x2:x,y2:y,stroke:'#9d8eff','stroke-width':5}));}const g=svg('g');g.append(svg('polygon',{points:poly(x,y),fill:i===n-1?'#514887':'#303b56',stroke:i===n-1?'#c5b9ff':'#70809e','stroke-width':3}));if(i===selectedPanel)g.append(svg('polygon',{points:poly(x,y,104),fill:'none',stroke:'#4ade80','stroke-width':5,'stroke-dasharray':'10 8'}));g.append(svg('text',{x,y:y+5,'text-anchor':'middle',fill:'white','font-size':26,'font-weight':700},i+1));g.append(svg('text',{x,y:y+28,'text-anchor':'middle',fill:'#c8cfe1','font-size':14},`${i*6}–${i*6+5}`));const diagnostic=$('viewMode').value==='zones';for(let k=0;k<6;k++){const edge=diagnostic?H.zoneEdge(s,v.input,k):H.portEdge(v.input,k),[cx,cy]=edgePoint(x,y,edge,67);const active=!diagnostic&&i===n-1&&k>0;const showZoneHighlight=i===selectedPanel&&((diagnostic&&(k===0||k===1))||(!diagnostic&&(k===zoneConnector(v,0)||k===zoneConnector(v,1))));const marker=svg('g',active?{class:'portMarker',role:'button',tabindex:0,'aria-label':`Select output ${k}`}:{ });marker.append(svg('circle',{cx,cy,r:showZoneHighlight?20:17,fill:diagnostic?'#435374':k===0?'#d99a37':i===n-1&&k===port?'#16835e':'#525d74',stroke:showZoneHighlight?'#4ade80':'#c8cfe1','stroke-width':showZoneHighlight?4:1}));marker.append(svg('text',{x:cx,y:cy+6,'text-anchor':'middle','font-size':18,'font-weight':700,fill:'white','pointer-events':'none'},diagnostic?i*6+k:k));if(showZoneHighlight){const label=diagnostic?`z${k}`:(k===zoneConnector(v,0)?'z0':'z1');marker.append(svg('text',{x:cx,y:cy-22,'text-anchor':'middle','font-size':10,'font-weight':700,fill:'#8ff5b0'},label));}if(active){marker.onclick=()=>{if(!deploying){$('port').value=k;render();}};marker.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();marker.onclick();}};}g.append(marker);}wall.append(g);});
- ghosts.forEach(v=>{const [x,y]=center(v),g=svg('g',{class:'ghost',tabindex:0,role:'button','aria-label':`Add panel at ${H.edgeNames(s)[v.edge]}`});g.append(svg('polygon',{points:poly(x,y),fill:'#252d40',stroke:'#69788e','stroke-width':2,'stroke-dasharray':'7 6'}));g.append(svg('text',{x,y:y+4,'text-anchor':'middle',fill:'#d2d7e5','font-size':16},'＋ '+(n+1)));g.append(svg('text',{x,y:y+24,'text-anchor':'middle',fill:'#a5b2c7','font-size':12},`IN 0 ← OUT ${port}`));g.onclick=()=>add(v.edge);g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();add(v.edge);}};wall.append(g);});
- const prev=$('testPanel').value===''?-1:+$('testPanel').value;opt($('testPanel'),a.map((_,i)=>[i,`Panel ${i+1} · ${i*6}–${i*6+5}`]));$('testPanel').value=Number.isInteger(prev)&&prev>=0&&prev<n?prev:n-1;$('teststatus').textContent=`Selected panel ${selectedPanel+1}: zone 0 currently maps to connector ${zoneConnector(a[selectedPanel],0)}, zone 1 to connector ${zoneConnector(a[selectedPanel],1)}.`;
- const cv=$('mapCanvas'), scale=Math.max(6,Math.min(18,Math.floor(700/m.width)));cv.width=m.width*scale;cv.height=m.height*scale;const ctx=cv.getContext('2d');ctx.clearRect(0,0,cv.width,cv.height);m.map.forEach((id,j)=>{const x=j%m.width,y=Math.floor(j/m.width);ctx.fillStyle=id<0?'#111722':`hsl(${Math.floor(id/6)*137.5%360} 70% ${45+(id%6)*5}%)`;ctx.fillRect(x*scale,y*scale,scale,scale);ctx.strokeStyle=id<0?'#1a2333':'#243044';ctx.lineWidth=1;ctx.strokeRect(x*scale+0.5,y*scale+0.5,scale-1,scale-1);if(id>=0&&Math.floor(id/6)===selectedPanel){ctx.strokeStyle='#4ade80';ctx.lineWidth=3;ctx.strokeRect(x*scale+1.5,y*scale+1.5,scale-3,scale-3);const local=id%6;if(local===0||local===1){ctx.strokeStyle=local===0?'#22c55e':'#86efac';ctx.lineWidth=5;ctx.strokeRect(x*scale+2.5,y*scale+2.5,scale-5,scale-5);ctx.fillStyle='#eafff1';ctx.font=`${Math.max(10,Math.floor(scale*0.32))}px system-ui`;ctx.fillText('z'+local,x*scale+4,y*scale+Math.max(12,scale*0.42));}}});
- $('mapstatus').textContent=`${n*6} unique physical addresses · ${m.map.length-n*6} gaps · ${m.map.length} virtual cells. Green outlines = selected panel ${selectedPanel+1}; z0/z1 are highlighted stronger.`;$('json').textContent=JSON.stringify(m,null,2);$('exportstatus').textContent=s.verified?'Calibration marked verified. Test native effects on hardware before final mounting.':'DRAFT: zone orientation not verified. Exports are for testing only.';$('exportstatus').className=s.verified?'ok':'note';
- $('settings').textContent=`LED Preferences: WS281x, GPIO16 (verify wiring), physical length ${n*6}, verified RGB color order.\n2D Configuration: enable 2D matrix, one virtual panel ${m.width} × ${m.height}, origin top-left, horizontal, non-serpentine.\nUpload ledmap.json via /edit. Back up existing map first. Reboot or load map 0.\nSet one full matrix segment: X 0–${m.width}, Y 0–${m.height}; grouping 1, spacing 0.\nStart at brightness 25/255. Verify each zone and a 2D effect. Firmware may impose matrix size limits.\nBefore 1D calibration again, remove the map and disable 2D. Use automatic deployment above or these manual instructions.`;saveLocal();renderValidation(a,m);}
-$('port').onchange=render;$('viewMode').onchange=render;$('testPanel').onchange=render;$('addKnown').onclick=()=>{const a=H.layout(s);add(H.portEdge(a.at(-1).input,+$('port').value));};$('undo').onclick=()=>{s.links.pop();render();};
-$('gridOrientation').onchange=()=>{s.flat=$('gridOrientation').value==='flat';render();};$('rotate').onclick=()=>{if(s.flat){s.input=H.mod(s.input+1);s.links=s.links.map(l=>({...l,edge:H.mod(l.edge+1)}));}s.flat=!s.flat;render();};$('inputEdge').onchange=()=>{const d=+$('inputEdge').value-s.input;s.input=H.mod(s.input+d);s.links=s.links.map(l=>({...l,edge:H.mod(l.edge+d)}));render();};
-for(const k of ['zoneOffset','direction'])$(k).onchange=()=>{s[k]=+$(k).value;s.verified=false;render();};$('verified').onchange=()=>{s.verified=$('verified').checked;render();};$('aspect').onchange=()=>{s.aspect=$('aspect').checked;render();};$('ip').onchange=()=>{s.ip=$('ip').value.trim();if(s.ip&&!validIP(s.ip)){s.ip='';$('connection').textContent='Enter a valid IPv4 address.';}saveLocal();};
-$('save').onclick=()=>download('hexawled-layout.json',s);$('load').onclick=()=>$('file').click();$('file').onchange=async()=>{try{const v=JSON.parse(await $('file').files[0].text());s=upgrade(v);render();}catch(e){alert('Cannot open: '+e.message);}finally{$('file').value='';}};$('reset').onclick=()=>{if(confirm('Clear the current layout?')){s={...fresh(),ip:s.ip};migrationNotice='';render();}};
-$('downloadMap').onclick=()=>download('ledmap.json',H.map(s));$('downloadSetup').onclick=()=>{const m=H.map(s);download('hexawled-wled-settings.json',{format:'HexaWLED setup instructions, NOT a WLED cfg.json backup',verified:s.verified,controller:s.ip,ledType:'WS281x',gpio:16,physicalLength:H.layout(s).length*6,matrix:{width:m.width,height:m.height,serpentine:false},segment:{start:0,stop:m.width,startY:0,stopY:m.height,grp:1,spc:0},instructions:$('settings').textContent});};$('copyMap').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(H.map(s)));$('mapstatus').textContent='Map copied.';}catch(e){$('mapstatus').textContent='Clipboard unavailable; download instead.';}};$('openWled').onclick=()=>window.open('http://'+s.ip,'_blank','noopener');$('editor').onclick=()=>window.open('http://'+s.ip+'/edit','_blank','noopener');
-async function api(path,body){if(!validIP(s.ip))throw Error('Enter your WLED controller IPv4 address first.');const url='/api/'+path+'?ip='+encodeURIComponent(s.ip), r=await fetch(url,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw Error(await r.text());const data=await r.json();if(data.success===false||data.error)throw Error(data.message||'WLED rejected request: '+JSON.stringify(data));return data;}
-$('connect').onclick=async()=>{try{const j=await api('info');$('connection').textContent=`Connected: ${j.name||'WLED'} · ${j.ver} · ${j.leds?.count} LEDs`; }catch(e){$('connection').textContent='Connection failed. Run the included local server. '+e.message;}};
-async function test(z){try{const info=await api('info'), count=info.leds?.count, n=H.layout(s).length*6, p=+$('testPanel').value;if(!Number.isInteger(count)||count<n||count>120)throw Error('Set physical LED length between '+n+' and 120 first.');if(info.leds?.matrix)throw Error('Disable 2D matrix and remove any active custom map before calibration.');const pixels=Array(count).fill('000000');if(z===-1)for(let i=0;i<6;i++)pixels[p*6+i]='00FF00';else if(z>=0)pixels[p*6+z]='00FF00';await api('state',{on:true,bri:25,transition:0,seg:{id:0,start:0,stop:count,grp:1,spc:0,rev:false,mi:false,fx:0,col:[[0,0,0]]}});await api('state',{seg:{id:0,i:[0,...pixels]}});$('teststatus').textContent=z===-2?'Blackout sent.':`Panel ${p+1}${z>=0?' zone '+z:''} highlighted. Check physical edge.`;}catch(e){$('teststatus').textContent=e.message;}}
-for(const [id,zone] of [['identify',-1],['zone0',0],['zone1',1],['blackout',-2]]){
-  $(id).onclick=()=>withControllerControls(()=>test(zone));
+function add(edge,port=+$('port').value){if(deploying||activeHold)return;try{const candidate={...s,links:[...s.links,{port,edge}]};H.profile(candidate);s=candidate;updateLayout();}catch(e){$('instruction').textContent=e.message;}}
+const session = HexaNavigation.create();
+let view = HexaNavigation.route(location.hash, false);
+let activeHold = false;
+let deploying = false;
+let projectKey = null;
+let drawTools = () => {};
+let refreshHold = () => {};
+let renderViews = () => {};
+
+function wallAction(node,action){
+ node.onclick=action;
+ node.onkeydown=event=>{
+   if(event.key==='Enter'||event.key===' '){event.preventDefault();action();}
+ };
 }
 
-// v0.5: deployment and spatial diagnostics. Preserve existing project storage.
-let deploying=false;
-const deployControls=['installMode','applyMode','listBackups','restoreBackup','resumeEffect','connect','identify','zone0','zone1','blackout','reset','load','file','undo','rotate','addKnown','port','inputEdge','gridOrientation','zoneOffset','direction','aspect','verified','ip','testPanel','viewMode'];
+function render() {
+ const a=H.layout(s), m=H.map(s), last=a.at(-1), n=a.length, port=+$('port').value;
+ const key=HexaNavigation.projectKey(s);
+ if (projectKey !== key) {
+   projectKey=key;
+   session.observations.clear();
+   session.configured=null;
+   session.finished=null;
+   $('guidedConfig').textContent='Configuration readback pending.';
+   $('configurationStatus').textContent='Apply this project before confirming the installation.';
+   $('teststatus').textContent='';
+   $('applyStatus').textContent='';
+   $('applyHelp').hidden=true;
+   $('identifyHelp').hidden=true;
+ }
+ $('ip').value=s.ip;
+ opt($('inputEdge'),H.edgeNames(s).map((name,i)=>[i,name]));
+ $('inputEdge').value=s.input;
+ $('gridOrientation').value=s.flat?'flat':'point';
+ $('zoneOffset').value=s.zoneOffset;
+ $('direction').value=s.direction;
+ $('verified').checked=s.verified;
+ $('aspect').checked=s.aspect;
+ session.panel=Math.min(session.panel,n-1);
+ const selectedPanel=session.panel;
+ for (const select of document.querySelectorAll('[data-panel]')) {
+   opt(select,a.map((_,i)=>[i,`Panel ${i+1}`]));
+   select.value=selectedPanel;
+ }
+ $('deploySummary').textContent=`Project layout has ${n} panel${n===1?'':'s'} and ${n*6} zones.`;
+ $('count').textContent=n;
+ $('zones').textContent=n*6;
+ $('chain').textContent=s.links.length ? 'Chain outputs · '+s.links.map(l=>l.port).join(' → ') : 'First panel';
+ $('profile').textContent=`Expected edges on panel ${selectedPanel+1} · zone 0 at connector ${zoneConnector(a[selectedPanel],0)}, zone 1 at connector ${zoneConnector(a[selectedPanel],1)}.`;
+ $('migration').textContent=migrationNotice;
+ $('migration').hidden=!migrationNotice;
+ $('undo').disabled=n===1;
+ $('openWled').disabled=!validIP(s.ip);
+ const editing=view.area==='setup' && view.detail==='layout';
+ const ghosts=H.D.map(([dx,dy],edge)=>({x:last.x+dx,y:last.y+dy,edge})).filter(g=>editing&&n<20&&g.edge===H.portEdge(last.input,port)&&!a.some(v=>v.x===g.x&&v.y===g.y));
+ $('addKnown').disabled=ghosts.length!==1;
+ $('instruction').textContent=n===20?'Maximum project size reached.':ghosts.length?`Connect panel ${n} output ${port} to panel ${n+1} input 0.`:'Selected output is blocked by a panel.';
+ const wall=$('wall');
+ wall.replaceChildren();
+ const points=[...a,...ghosts].map(center), xs=points.map(point=>point[0]), ys=points.map(point=>point[1]);
+ wall.setAttribute('viewBox',`${Math.min(...xs)-115} ${Math.min(...ys)-115} ${Math.max(...xs)-Math.min(...xs)+230} ${Math.max(...ys)-Math.min(...ys)+230}`);
+ const addressed=$('viewMode').value==='zones';
+ const calibrating=view.detail==='identify'||view.area==='advanced';
+ for(const [index,panel] of a.entries()){
+   const [x,y]=center(panel);
+   const lastPanel=index===n-1;
+   if(index){
+     const [px,py]=center(a[index-1]);
+     wall.append(svg('line',{x1:px,y1:py,x2:x,y2:y,stroke:'#9d8eff','stroke-width':5}));
+   }
+   const group=svg('g');
+   group.append(svg('polygon',{points:poly(x,y),fill:lastPanel?'#514887':'#303b56',
+     stroke:lastPanel?'#c5b9ff':'#70809e','stroke-width':3}));
+   if(index===selectedPanel&&(calibrating||view.area==='validation')){
+     group.append(svg('polygon',{points:poly(x,y,104),fill:'none',stroke:'#4ade80',
+       'stroke-width':5,'stroke-dasharray':'10 8'}));
+   }
+   group.append(svg('text',{x,y:y+5,'text-anchor':'middle',fill:'white','font-size':26,'font-weight':700},index+1));
+   for(let connector=0;connector<6;connector++){
+     const edge=addressed?H.zoneEdge(s,panel.input,connector):H.portEdge(panel.input,connector);
+     const [cx,cy]=edgePoint(x,y,edge,67);
+     const zone=addressed?connector:H.portZone(s,connector);
+     const highlight=calibrating&&index===selectedPanel&&zone<2;
+     const active=editing&&!addressed&&lastPanel&&connector>0;
+     const marker=svg('g',active?{class:'portMarker',role:'button',tabindex:0,'aria-label':`Select output ${connector}`}:{});
+     const fill=addressed?'#435374':connector===0?'#d99a37':lastPanel&&connector===port?'#16835e':'#525d74';
+     marker.append(svg('circle',{cx,cy,r:highlight?20:17,fill,stroke:highlight?'#4ade80':'#c8cfe1','stroke-width':highlight?4:1}));
+     marker.append(svg('text',{x:cx,y:cy+6,'text-anchor':'middle','font-size':18,'font-weight':700,
+       fill:'white','pointer-events':'none'},addressed?index*6+connector:connector));
+     if(highlight){
+       marker.append(svg('text',{x:cx,y:cy-22,'text-anchor':'middle','font-size':10,'font-weight':700,fill:'#8ff5b0'},'z'+zone));
+     }
+     if(active)wallAction(marker,()=>{
+       if(!deploying&&!activeHold){$('port').value=connector;render();}
+     });
+     group.append(marker);
+   }
+   wall.append(group);
+ }
+ for(const ghost of ghosts){
+   const [x,y]=center(ghost);
+   const group=svg('g',{class:'ghost',tabindex:0,role:'button','aria-label':`Add panel at ${H.edgeNames(s)[ghost.edge]}`});
+   group.append(svg('polygon',{points:poly(x,y),fill:'#252d40',stroke:'#69788e','stroke-width':2,'stroke-dasharray':'7 6'}));
+   group.append(svg('text',{x,y:y+4,'text-anchor':'middle',fill:'#d2d7e5','font-size':16},'＋ '+(n+1)));
+   group.append(svg('text',{x,y:y+24,'text-anchor':'middle',fill:'#a5b2c7','font-size':12},`IN 0 ← OUT ${port}`));
+   wallAction(group,()=>add(ghost.edge));
+   wall.append(group);
+ }
+ $('exportstatus').textContent=s.verified?'Zone calibration confirmed.':'Confirm the two zone positions before applying.';
+ $('exportstatus').className=s.verified?'ok':'note';
+ $('settings').textContent=`One forward WS281x bus, physical length ${n*6}. Preserve your verified GPIO and color order.\nSet up a top-left, horizontal, non-serpentine ${m.width} × ${m.height} matrix. Upload the matching project ledmap.json and load map 0.\nUse one full segment with grouping 1 and spacing 0. Verify at low brightness.`;
+ drawTools(a,m);
+ syncControls();
+}
+
+const deployControls=['setupInstallMode','installMode','applyMode','listBackups','restoreBackup','recoverDiagnostic',
+ 'connect','identify','zone0','zone1','reset','load','file','undo','rotate','addKnown','port','inputEdge',
+ 'gridOrientation','zoneOffset','direction','aspect','verified','ip','testPanel','guidedPanel','viewMode',
+ 'guidedRun','checkConfiguration','inspectController','mapChoice','applyCandidate'];
+const busyOnly=['connect','listBackups','inspectController'];
+function syncControls(){
+ const locked=deploying||activeHold;
+ for(const id of deployControls) $(id).disabled=deploying || (locked&&!busyOnly.includes(id));
+ $('undo').disabled ||= s.links.length===0;
+ $('addKnown').disabled ||= !$('wall').querySelector('.ghost');
+ $('applyCandidate').disabled ||= $('mapChoice').value==='project';
+ $('wall').style.pointerEvents=locked?'none':'';
+ $('validationControls').disabled=deploying;
+ $('confirmInstallation').disabled=session.configured!==projectKey;
+}
 async function withControllerControls(task){
-  if(deploying)return;
-  deploying=true;
-  const prior=deployControls.map(k=>[$(k),$(k).disabled]);
-  prior.forEach(([el])=>el.disabled=true);
-  $('wall').style.pointerEvents='none';
-  $('validationControls').disabled=true;
-  try{return await task();}
-  finally{
-    deploying=false;
-    prior.forEach(([el,disabled])=>el.disabled=disabled);
-    $('wall').style.pointerEvents='';
-    $('validationControls').disabled=false;
-  }
+ if(deploying)return;
+ deploying=true;
+ syncControls();
+ try{return await task();}
+ finally{deploying=false;syncControls();renderViews();}
 }
+function setHold(value){
+ activeHold=value;
+ $('heldNotice').hidden=!value;
+ $('heldNotice').replaceChildren();
+ if(value){
+   const link=document.createElement('a');
+   link.href='#advanced/patterns';
+   link.textContent='Return to the running DDP pattern to stop it.';
+   $('heldNotice').append(link);
+ }
+ syncControls();renderViews();
+}
+
+function updateLayout(){
+ saveLocal();
+ render();
+}
+for (const select of document.querySelectorAll('[data-panel]')){
+ select.onchange=()=>{session.panel=+select.value;render();};
+}
+$('port').onchange=render;
+$('viewMode').onchange=render;
+$('addKnown').onclick=()=>{const a=H.layout(s);add(H.portEdge(a.at(-1).input,+$('port').value));};
+$('undo').onclick=()=>{s.links.pop();updateLayout();};
+$('gridOrientation').onchange=()=>{s.flat=$('gridOrientation').value==='flat';updateLayout();};
+$('rotate').onclick=()=>{
+ if(s.flat){s.input=H.mod(s.input+1);s.links=s.links.map(l=>({...l,edge:H.mod(l.edge+1)}));}
+ s.flat=!s.flat;updateLayout();
+};
+$('inputEdge').onchange=()=>{
+ const d=+$('inputEdge').value-s.input;
+ s.input=H.mod(s.input+d);s.links=s.links.map(l=>({...l,edge:H.mod(l.edge+d)}));updateLayout();
+};
+for(const key of ['zoneOffset','direction']) $(key).onchange=()=>{s[key]=+$(key).value;s.verified=false;updateLayout();};
+$('verified').onchange=()=>{s.verified=$('verified').checked;updateLayout();};
+$('aspect').onchange=()=>{s.aspect=$('aspect').checked;updateLayout();};
+$('ip').onchange=()=>{
+ s.ip=$('ip').value.trim();
+ const invalid=s.ip&&!validIP(s.ip);
+ if(invalid)s.ip='';
+ $('connection').textContent=invalid?'Enter a valid IPv4 address.':'Check the selected controller.';
+ updateLayout();refreshHold();
+};
+$('save').onclick=()=>download('hexawled-layout.json',s);
+$('load').onclick=()=>$('file').click();
+$('file').onchange=async()=>{
+ try{
+   const v=JSON.parse(await $('file').files[0].text());
+   if(deploying||activeHold)return;
+   migrationNotice='';
+   s=upgrade(v);session.panel=0;
+   $('connection').textContent='Check the project’s controller.';
+   updateLayout();refreshHold();
+ }catch(e){alert('Cannot open: '+e.message);}
+ finally{$('file').value='';}
+};
+$('reset').onclick=()=>{
+ if(confirm('Clear the current layout?')){
+   s={...fresh(),ip:s.ip};session.panel=0;migrationNotice='';updateLayout();location.hash='#setup/layout';
+ }
+};
+function openWled(path=''){if(validIP(s.ip))window.open('http://'+s.ip+path,'_blank','noopener');}
+$('openWled').onclick=$('finishWled').onclick=()=>openWled();
+$('editor').onclick=()=>openWled('/edit');
+$('downloadSetup').onclick=()=>{
+ const m=H.map(s);
+ download('hexawled-wled-settings.json',{format:'HexaWLED setup instructions',verified:s.verified,controller:s.ip,
+   ledType:'WS281x',gpio:16,physicalLength:H.layout(s).length*6,matrix:{width:m.width,height:m.height,serpentine:false},
+   segment:{start:0,stop:m.width,startY:0,stopY:m.height,grp:1,spc:0},instructions:$('settings').textContent});
+};
+
+async function api(path,body,allowFailure=false){
+ if(!validIP(s.ip))throw Error('Enter your WLED controller IPv4 address first.');
+ const url='/api/'+path+'?ip='+encodeURIComponent(s.ip);
+ const r=await fetch(url,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ if(!r.ok)throw Error(await r.text());
+ const data=await r.json();
+ if(!allowFailure&&(data.success===false||data.error))throw Error(data.message||'WLED rejected request.');
+ return data;
+}
+$('connect').onclick=()=>withControllerControls(async()=>{
+ const status=$('connection');
+ status.textContent='Checking controller…';
+ try{
+   const j=await api('info');
+   status.textContent=`Connected · ${j.name||'WLED'} · ${j.ver}`;
+   if(j.ver!=='16.0.1'||j.arch!=='esp32')status.textContent+=' · Automatic setup requires WLED 16.0.1 on ESP32.';
+ }catch(e){status.textContent=e.message;}
+});
 async function managed(path,body){
-  if(!validIP(s.ip)){$('deployLog').textContent='Enter your WLED controller IPv4 address first.';return;}
-  return withControllerControls(async()=>{
-    $('deployLog').textContent='Running '+path+'… Keep power connected. WLED may reboot.';
-    try{
-      const r=await fetch('/api/'+path+'?ip='+encodeURIComponent(s.ip),body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-      const result=await r.json();
-      $('deployLog').textContent=[...(result.log||[]),result.success?'Completed.':('STOPPED: '+result.message)].join('\n');
-      if(result.backups)opt($('backupSelect'),result.backups.map(n=>[n,n]));
-      return result;
-    }catch(e){$('deployLog').textContent='Request failed: '+e.message+' — check controller and backups before retrying.';}
-  });
+ return withControllerControls(async()=>{
+   $('deployLog').textContent='Running '+path+'…';
+   try{
+     const result=await api(path,body,true);
+     $('deployLog').textContent=[...(result.log||[]),result.success?'Completed.':result.message].join('\n');
+     if(result.backups)opt($('backupSelect'),result.backups.map(name=>[name,name]));
+     return result;
+   }catch(e){
+     $('deployLog').textContent=e.message;
+     return {success:false,message:e.message};
+   }
+ });
 }
-function deployMode(mode){if(!validIP(s.ip)){$('deployLog').textContent='Enter your WLED controller IPv4 address first.';return;}const m=H.map(s),n=H.layout(s).length;if(mode==='operation'&&!s.verified){alert('Confirm the physical zone calibration before applying the spatial map.');return;}if(confirm(`Apply ${mode} mode to ${s.ip}? ${n} panels, ${n*6} physical zones. Existing map and configuration will be backed up; controller reboots and boot lighting is disabled.`))managed('deploy',{mode,map:m});}
-$('installMode').onclick=()=>deployMode('installation');$('applyMode').onclick=()=>deployMode('operation');$('listBackups').onclick=()=>managed('backups');$('restoreBackup').onclick=()=>{const name=$('backupSelect').value;if(name&&confirm('Restore '+name+'? Controller reboots and remains off.'))managed('restore',{name});};
-$('resumeEffect').onclick=()=>withControllerControls(async()=>{try{await api('state',{seg:{id:0,frz:false}});$('teststatus').textContent='Segment unfrozen. Select a native effect in WLED.';}catch(e){$('teststatus').textContent=e.message;}});
-render();
+async function deployMode(mode, candidate){
+ if(deploying||activeHold)return;
+ const m=candidate||H.map(s),n=H.layout(s).length, status=$('applyStatus');
+ if(!validIP(s.ip)){status.textContent='Enter your WLED controller address.';return;}
+ if(mode==='operation'&&!s.verified){
+   if(candidate){$('mapstatus').textContent='Confirm the zone calibration in Setup before applying a map.';return;}
+   status.textContent='Confirm the zone positions in Identify first.';
+   return;
+ }
+ const description=candidate?'experimental 2D map':mode==='operation'?'2D configuration':'raw 1D configuration';
+ if(!confirm(`Apply the ${description} for ${n} panels to ${s.ip}? Studio saves a backup and WLED reboots.`))return;
+ status.textContent='Applying configuration. Keep power connected while WLED reboots.';
+ const result=await managed('deploy',{mode,map:m});
+ if(!result)return;
+ if(result.success){
+   session.configured=mode==='operation'&&!candidate?projectKey:null;
+   session.finished=null;
+   status.textContent='Controller configuration verified by readback.';
+   $('applyHelp').hidden=true;
+   if(mode==='operation'&&!candidate)location.hash='#setup/confirm';
+   if(mode==='installation')$('teststatus').textContent='Controller ready for identification.';
+ }else{
+   session.configured=null;
+   status.textContent=result.message;
+   $('applyHelp').hidden=false;
+   $('teststatus').textContent=result.message;
+ }
+ if(candidate)$('mapstatus').textContent=status.textContent;
+ if(view.detail==='controller')$('controllerDetails').textContent=status.textContent;
+ syncControls();
+}
+$('installMode').onclick=$('setupInstallMode').onclick=()=>deployMode('installation');
+$('applyMode').onclick=()=>deployMode('operation');
+$('listBackups').onclick=()=>managed('backups');
+$('restoreBackup').onclick=async()=>{
+ const name=$('backupSelect').value;
+ if(name&&confirm('Restore the selected backup? WLED reboots with output off.')){
+   await managed('restore',{name});
+   session.configured=session.finished=null;
+   syncControls();
+ }
+};
+$('recoverDiagnostic').onclick=()=>managed('diagnostic-recovery',{});
+$('confirmInstallation').onclick=()=>{
+ if(session.configured===projectKey){session.finished=projectKey;location.hash='#setup/finish';}
+};
+
+function navigate(){
+ view=HexaNavigation.route(location.hash,session.finished!==null&&session.finished===projectKey);
+ const showArea=(node)=>node.dataset.area===view.area;
+ for(const node of document.querySelectorAll('[data-area]'))node.hidden=!showArea(node);
+ for(const link of document.querySelectorAll('[data-area-link]')){
+   if(link.dataset.areaLink===view.area)link.setAttribute('aria-current','page');
+   else link.removeAttribute('aria-current');
+ }
+ for(const node of document.querySelectorAll('[data-step]'))node.hidden=node.dataset.step!==view.detail;
+ for(const link of document.querySelectorAll('.steps a[href^="#setup"]')){
+   const detail=link.hash.split('/')[1]||'connect';
+   if(view.area==='setup'&&detail===view.detail)link.setAttribute('aria-current','step');
+   else link.removeAttribute('aria-current');
+   if(detail==='finish'){
+     const finished=session.finished!==null&&session.finished===projectKey;
+     link.setAttribute('aria-disabled',String(!finished));
+     link.tabIndex=finished?0:-1;
+   }
+ }
+ for(const node of document.querySelectorAll('[data-tool]'))node.hidden=node.dataset.tool!==view.detail;
+ for(const link of document.querySelectorAll('[data-tool-link]')){
+   if(view.area==='advanced'&&link.dataset.toolLink===view.detail)link.setAttribute('aria-current','page');
+   else link.removeAttribute('aria-current');
+ }
+ $('studio').classList.toggle('wide',(view.area==='advanced'&&view.detail!=='patterns')||view.detail==='finish');
+ const addressOption=$('viewMode').querySelector('[value="zones"]');
+ addressOption.hidden=view.area!=='advanced';
+ if(addressOption.hidden&&$('viewMode').value==='zones')$('viewMode').value='front';
+ $('configurationStatus').textContent=session.configured===projectKey
+   ?'Automatic check passed. WLED reported the expected configuration.'
+   :'Apply this project before confirming the installation.';
+ render();
+ renderViews();
+}
+window.addEventListener('hashchange',navigate);
+navigate();

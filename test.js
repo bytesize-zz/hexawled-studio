@@ -200,3 +200,15 @@ for(const flat of [false,true]){
   }
 }
 console.log('Matrix comparison, full layout coverage and spatial split regressions passed');
+
+const Navigation = require('./navigation.js');
+assert.deepEqual(Navigation.route('',false),{area:'setup',detail:'connect'});
+assert.deepEqual(Navigation.route('#setup/finish',false),{area:'setup',detail:'connect'});
+assert.deepEqual(Navigation.route('#setup/finish',true),{area:'setup',detail:'finish'});
+assert.deepEqual(Navigation.route('#validation',true),{area:'validation',detail:''});
+assert.deepEqual(Navigation.route('#advanced/matrix',false),{area:'advanced',detail:'matrix'});
+assert.deepEqual(Navigation.route('#advanced',false),{area:'advanced',detail:'patterns'});
+assert.notEqual(Navigation.projectKey(installation),Navigation.projectKey({...installation,ip:'192.0.2.1'}));
+assert.notEqual(Navigation.projectKey(installation),Navigation.projectKey({...installation,aspect:true}));
+assert.equal(Navigation.projectKey(installation),Navigation.projectKey({...installation,verified:false}));
+console.log('Navigation routes and shared project keys passed');
