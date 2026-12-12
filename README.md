@@ -52,3 +52,13 @@ See [architecture and roadmap](docs/ARCHITECTURE.md), [hardware notes](docs/HARD
 WLED references: [mapping](https://kno.wled.ge/advanced/mapping/), [JSON API](https://kno.wled.ge/interfaces/json-api/), [v16.0.1 upload implementation](https://github.com/wled/WLED/blob/v16.0.1/wled00/wled_server.cpp), [configuration implementation](https://github.com/wled/WLED/blob/v16.0.1/wled00/cfg.cpp).
 
 Independent community project, not affiliated with Govee or WLED. Public distribution license to be selected by the repository owner before publication. No license to third-party firmware or trademarks is implied.
+
+## Community & Contributions
+
+HexaWLED Studio is an AI-assisted open-source project tested on real hardware. While the current implementation works, we actively welcome independent technical reviews, criticism and alternative approaches.
+
+You don't need to contribute code to help. Hardware observations, compatibility tests, architectural suggestions and usability feedback are equally valuable.
+
+- [GitHub Discussions](https://github.com/bytesize-zz/hexawled-studio/discussions) — Ideas, questions and technical discussions.
+- [GitHub Issues](https://github.com/bytesize-zz/hexawled-studio/issues) — Bugs and concrete feature requests.
+- [Original Reddit discussion](https://www.reddit.com/r/WLED/comments/1ygy0ki/will_it_yes_it_will_govee_glide_hexa_wled/) — Project announcement and community feedback.
