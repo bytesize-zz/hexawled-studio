@@ -463,6 +463,7 @@ class HeldGradient:
         self.matrix = body['map']
         self.path = body['gradient']['path']
         self.name = body['name']
+        self.model = body['gradient'].get('model', 'zone')
         self.lor, frames, self.addressing, self.encode = prepare(client, body)
         self.packets = frames[0]
         self.error = None
@@ -481,6 +482,7 @@ class HeldGradient:
             raise ValueError('Stop the current gradient before changing the layout or addressing mode')
         self.packets = self.encode(body['gradient'].get('rgb'))
         self.name = body['name']
+        self.model = body['gradient'].get('model', 'zone')
 
     def stop(self):
         self.stopping.set()

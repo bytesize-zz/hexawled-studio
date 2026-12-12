@@ -66,3 +66,26 @@ Pitch 50 reduces virtual cells by 41.5% for this fixture and retains all 108 add
 5. If testing pitch 50, compare the same splits, moving row and column, gradients and representative native effects against the baseline. Verify address coverage again and report how WLED and Hyperion enumerate the candidate.
 
 JavaScript tests cover geometry, gradients, candidate metrics and navigation state. Python tests simulate the controller, packet and segment behavior and failure recovery. The headless browser test uses mocked WLED replies. The latest live readback was read-only. Physical acceptance of these changes remains pending.
+
+## Spatial continuity experiment
+
+The wall observations reported the intended overall direction, visible mixing in some vertical splits, mostly uniform panels in horizontal splits, and harder transitions at panel seams in smooth gradients than in the preview. The earlier Identify Panel and individual-zone tests visibly worked and restored the running WLED effect.
+
+The independent RGBIC model samples one third of the way from a panel center toward the adjacent center. In Studio wall units, adjacent centers are about 173.2 apart and each existing sample is about 57.7 from its center. Two facing samples are therefore about 57.7 apart. The actual ideal edge midpoint is halfway between centers, about 86.6 from either. Studio finds it in the layout lattice from the panel center and geometric edge, then associates it with the address through the existing zone calibration. Facing addresses have exactly the same midpoint. They retain their separate physical addresses and virtual cells.
+
+Open **Advanced Troubleshooting → Patterns**, select a gradient or red/blue split, and switch between **Panel centers**, **Independent RGBIC zones**, and **Shared-edge midpoints**. The first uses one sampling point per panel and still sends six physical RGB entries. The other models use one geometric point per zone, with exact sharing at seams in the midpoint model. All three use a common spatial range and split boundary. The split names describe the direction of the boundary. The table shows absolute RGB differences for all physical contacts, with electrical and physical-only contacts labeled. After a successful timed run, the wire column and diagnostic export show the corresponding encoded RGB differences. These are bytes sent to WLED, before its final gamma, brightness scaling and output.
+
+For the sanitized 18-panel fixture, the table below gives the number of differing pairs out of 21 and the largest absolute difference in any RGB channel on the 0–25 target scale.
+
+| Pattern | Centers | Independent zones | Shared midpoints |
+| --- | ---: | ---: | ---: |
+| Horizontal gradient | 15 pairs, max 7 | 15 pairs, max 3 | 0 |
+| Vertical gradient | 21 pairs, max 8 | 21 pairs, max 3 | 0 |
+| Diagonal gradient | 21 pairs, max 9 | 21 pairs, max 3 | 0 |
+| Horizontal split | 7 pairs, max 25 | 0 | 0 |
+| Vertical split | 3 pairs, max 25 | 3 pairs, max 25 | 0 |
+| Diagonal split | 7 pairs, max 25 | 1 pair, max 25 | 0 |
+
+For a wall comparison, keep the same deployed map, transport, brightness and viewing direction. Run all three models with the same gradient or split. If midpoint sampling improves continuity, the old sampling positions contributed to the difference. If the seam remains when both target and wire differences are zero, sweep the two addresses separately and compare raw and mapped output. That helps distinguish address placement or calibration from optical effects such as diffusion and the dark physical seam. The software results establish a geometry difference. Its contribution to the visible wall remains a physical test.
+
+**Matrix & export** includes an experimental orthogonal-neighbor map. It moves one endpoint of each seam through a vacant intermediate cell in the compact lattice. Each zone still occupies a unique cell. On the fixture it keeps the 24 × 41 footprint and all 108 addresses, with 21 of 21 facing pairs one orthogonal cell apart. The deployed compact map has 0 of 21 and isotropic pitch 50 has 9 of 21. The candidate's distortion is 26.83%, compared with 26.70% for compact and 3.33% for pitch 50. It trades a small increase in spatial distortion for better seam adjacency. Adjacent WLED cells can still have different colors in native effects. Keep the existing map for the first physical comparison and evaluate the candidate separately.

@@ -6,15 +6,18 @@
     alternating:'Alternating red and dark zones', six:'Six colors on one panel',
     rotation:'Clockwise / counterclockwise sequence', edge:'Shared edge',
     'vertical-split':'Vertical red / blue split', 'horizontal-split':'Horizontal red / blue split',
+    'diagonal-split':'Diagonal red / blue split',
     column:'Moving matrix column', row:'Moving matrix row', horizontal:'Horizontal gradient',
     vertical:'Vertical gradient', diagonal:'Diagonal gradient', radial:'Radial gradient',
     blackout:'Temporary blackout'
   };
   const gradients = ['horizontal','vertical','diagonal','radial'];
-  const spatial = [...gradients, 'vertical-split', 'horizontal-split'];
+  const spatial = [...gradients, 'vertical-split', 'horizontal-split', 'diagonal-split'];
+  const modelNames = {center:'Panel centers',zone:'Independent RGBIC zones','shared-edge':'Shared-edge midpoints'};
   const ports = [0,1,2,3,4,5];
   const mapNames = {
     project:'Saved project mapping', compact:'Compact lattice', corrected:'2:3 aspect correction',
+    'facing-neighbors':'Orthogonally adjacent facing zones',
     'pitch-60':'Isotropic · pitch 60', 'pitch-55':'Isotropic · pitch 55', 'pitch-50':'Isotropic · pitch 50',
     'pitch-45':'Isotropic · pitch 45', 'pitch-40':'Isotropic · pitch 40'
   };
@@ -59,11 +62,19 @@
     overlay.append(svg('line',{x1:cx-dx,y1:cy-dy,x2:cx+dx,y2:cy+dy,
       stroke:'#ffdc95','stroke-width':8,'stroke-linecap':'round'}));
   }
+  function facingComparison(pattern,matrix){
+    const samples=Object.fromEntries(HexaGradient.models.map(model=>[model,
+      HexaGradient.sample(s,panels,matrix,pattern,model)]));
+    return {samples,pairs:HexaGradient.facingColors(edges,samples)};
+  }
+
   function spatialPreview(pattern){
     const preview=$('gradientPreview');
-    const framePreview=HexaGradient.sample(s,panels,currentMap,pattern);
+    const model=$('samplingModel').value;
+    const {samples,pairs}=facingComparison(pattern,currentMap);
+    const framePreview=samples[model];
     preview.setAttribute('viewBox',$('wall').getAttribute('viewBox'));
-    preview.setAttribute('aria-label',`Expected ${patternNames[pattern]} · ${back()?'rear':'front'} view`);
+    preview.setAttribute('aria-label',`Expected ${patternNames[pattern]} · ${modelNames[model]} · ${back()?'rear':'front'} view`);
     preview.replaceChildren(...panels.map(panel=>{
       const [x,y]=center(panel);
       return svg('polygon',{points:poly(x,y),fill:'#303b56',stroke:'#70809e','stroke-width':3});
@@ -80,6 +91,26 @@
       return tr;
     });
     $('gradientZoneTable').replaceChildren(...rows);
+    const table=$('facingColorTable');
+    table.replaceChildren();
+    const lastWire=log?.response?.success&&log.spatial?.pattern===pattern&&log.request.gradient.model===model
+      &&JSON.stringify(log.request.map)===JSON.stringify(currentMap)?log.spatial.pairs:[];
+    for(const [index,{first,second,electrical,byModel}] of pairs.entries()){
+      const tr=table.insertRow();
+      const face=tr.insertCell();
+      face.textContent=`${first.panel} · ${first.connector} ↔ ${second.panel} · ${second.connector}`;
+      face.title=`Physical addresses ${first.address} and ${second.address}`;
+      tr.insertCell().textContent=electrical?'Electrical':'Physical only';
+      for(const key of HexaGradient.models){
+        const {first:a,second:b,delta}=byModel[key];
+        const cell=tr.insertCell();
+        cell.textContent=delta.join(', ');
+        cell.title=`RGB ${a.join(', ')} ↔ ${b.join(', ')}`;
+      }
+      const wire=lastWire[index]?.wire;
+      tr.insertCell().textContent=wire?wire.delta.join(', '):'—';
+    }
+    $('facingSummary').textContent=pairs.length?`Facing-zone RGB differences for ${pairs.length} contacts`:'No facing zones in this layout';
   }
 
   function showPattern(){
@@ -154,7 +185,8 @@
       const distances=x.distances.map(pair=>pair.cells);
       for(const value of [mapNames[name],`${x.width} × ${x.height}`,x.virtual,x.occupied,x.empty,
         `${x.occupancy.toFixed(1)}%`,`${x.unique} / ${x.missing.length} / ${x.duplicates}`,x.collisions,
-        `${x.distortion.toFixed(2)}%`,`${Math.min(...distances).toFixed(2)}–${Math.max(...distances).toFixed(2)}`]){
+        `${x.distortion.toFixed(2)}%`,`${Math.min(...distances).toFixed(2)}–${Math.max(...distances).toFixed(2)}`,
+        `${x.facingNeighbors} / ${x.sharedCount}`]){
         tr.insertCell().textContent=value;
       }
     }
@@ -199,7 +231,7 @@
     if(view.area==='validation')renderGuided();
   };
 
-  function patternBody(pattern,matrix=currentMap){
+  function patternBody(pattern,matrix=currentMap,model='zone'){
     const panel=session.panel;
     if(pattern==='address')return {addresses:[+$('physicalAddress').value]};
     if(pattern==='zone')return {addresses:[selectedZone(+$('validationPort').value).address]};
@@ -209,13 +241,13 @@
       return {addresses:[pair.first.address,pair.second.address]};
     }
     if(spatial.includes(pattern)){
-      const sample=HexaGradient.sample(s,panels,matrix,pattern);
-      return {gradient:{rgb:sample.map(zone=>zone.rgb)}};
+      const sample=HexaGradient.sample(s,panels,matrix,pattern,model);
+      return {gradient:{model,rgb:sample.map(zone=>zone.rgb)}};
     }
     return {pattern,panel};
   }
 
-  async function sendPattern(status,body,map,technical=false,lookFor='Look at the wall while the test runs.'){
+  async function sendPattern(status,body,map,technical=false,lookFor='Look at the wall while the test runs.', evidence=null){
     return withControllerControls(async()=>{
       const request={transport:'json',path:'auto',...body,map,trace:technical};
       if(technical)log=null;
@@ -224,6 +256,15 @@
         const response=await api('mapping-validation',request,true);
         if(technical){
           log={request,response};
+          if(evidence){
+            const trace=response.trace;
+            const addresses=trace?.path==='matrix'?new Map(map.map.map((address,cell)=>[address,cell])):null;
+            log.spatial={pattern:evidence.pattern, pairs:evidence.pairs.map(pair=>{
+              const wireAt=end=>trace?.wireRGB?.[addresses?addresses.get(end.address):end.address];
+              const first=wireAt(pair.first), second=wireAt(pair.second);
+              return first&&second?{...pair,wire:{first,second,delta:first.map((value,i)=>Math.abs(value-second[i]))}}:pair;
+            })};
+          }
           showComparison();
           $('diagnosticLog').textContent=JSON.stringify(log,null,2);
           $('exportDiagnostic').disabled=false;
@@ -257,8 +298,19 @@
       $('setupInstallMode').hidden=!/map|matrix|segment|physical addresses/i.test($('teststatus').textContent);
     };
   }
-  $('runPattern').onclick=()=>sendPattern($('validationStatus'),
-    {...patternBody($('testPattern').value),transport:$('transport').value,path:$('addressing').value},currentMap,true);
+  $('runPattern').onclick=()=>{
+    const pattern=$('testPattern').value;
+    const comparison=spatial.includes(pattern)?facingComparison(pattern,currentMap):null;
+    const evidence=comparison?{pattern,pairs:comparison.pairs}:null;
+    const model=$('samplingModel').value;
+    const body=comparison?{gradient:{model,rgb:comparison.samples[model].map(zone=>zone.rgb)}}:patternBody(pattern);
+    sendPattern($('validationStatus'),{...body,transport:$('transport').value,path:$('addressing').value},
+      currentMap,true,undefined,evidence);
+  };
+  function traceLabel(run) {
+    const trace=run.response.trace, model=modelNames[run.request.gradient?.model];
+    return [trace.transport,trace.path,model].filter(Boolean).join(' / ');
+  }
   function showComparison(){
     const latest=log?.response?.success?log.response.trace:null;
     $('referenceDiagnostic').disabled=!latest;
@@ -266,11 +318,11 @@
     if(!reference){status.textContent='';return;}
     const baseline=reference.response.trace;
     if(log===reference||!latest){
-      status.textContent=`Reference pinned · ${baseline.transport} · ${baseline.path}.`;
+      status.textContent=`Reference pinned · ${traceLabel(reference)}.`;
       return;
     }
     const differences=latest.physicalRGB.filter((rgb,index)=>rgb.some((value,channel)=>value!==baseline.physicalRGB[index][channel])).length;
-    status.textContent=`${baseline.transport} / ${baseline.path} → ${latest.transport} / ${latest.path}. `
+    status.textContent=`${traceLabel(reference)} → ${traceLabel(log)}. `
       + `${differences} physical target addresses differ in the first frame. Compare the observed light on the wall.`;
   }
   $('referenceDiagnostic').onclick=()=>{reference=log;showComparison();};
@@ -278,6 +330,10 @@
   for(const id of ['validationPort','validationDirection','physicalAddress','validationEdge','transport','addressing']){
     $(id).onchange=showPattern;
   }
+  $('samplingModel').onchange=()=>{
+    showPattern();
+    if(activeHold)startHold();
+  };
   $('testPattern').onchange=()=>{
     showPattern();
     if(activeHold&&gradients.includes($('testPattern').value))startHold();
@@ -297,6 +353,7 @@
       $('transport').value='ddp';
       $('testPattern').value=result.name;
       $('addressing').value=result.path;
+      $('samplingModel').value=Object.hasOwn(modelNames,result.model)?result.model:'zone';
     }
     if(!result.active&&wasHolding)$('validationStatus').textContent='DDP stopped. WLED resumed.';
     if(result.active)$('validationStatus').textContent=`DDP · ${result.addressing||result.path}. Pattern running, up to five minutes.`;
@@ -324,7 +381,7 @@
   }
   function startHold(){
     const name=$('testPattern').value;
-    const {gradient}=patternBody(name);
+    const {gradient}=patternBody(name,currentMap,$('samplingModel').value);
     controlHold({name,map:currentMap,gradient:{...gradient,path:$('addressing').value}});
   }
   $('holdPattern').onclick=startHold;

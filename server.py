@@ -49,7 +49,7 @@ def manage_gradient(ip, body):
         if body is None:
             if current is None or current.client.ip != ip:
                 return {'active':False}
-            return {'active':active,'name':current.name,'path':current.path,'addressing':current.addressing,'problem':current.error}
+            return {'active':active,'name':current.name,'model':current.model,'path':current.path,'addressing':current.addressing,'problem':current.error}
         if body.get('stop') is True:
             if active and current.client.ip == ip:
                 current.stop()
@@ -76,7 +76,7 @@ def manage_gradient(ip, body):
                 if current is None or current.thread.ident is None:
                     operation_lock.release()
                 raise
-        return {'active':True,'name':current.name,'path':current.path,'addressing':current.addressing}
+        return {'active':True,'name':current.name,'model':current.model,'path':current.path,'addressing':current.addressing}
 
 
 def stop_held_gradient():

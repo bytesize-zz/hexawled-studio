@@ -88,6 +88,11 @@ class StudioBrowserTests(unittest.TestCase):
                   '/api/mapping-validation':{log:['JSON · mapped; state restored']}
                 };
                 if(!Object.hasOwn(replies,route))throw Error('Unexpected mocked route '+route);
+                if(route==='/api/mapping-validation'&&body.trace&&body.gradient){
+                    const physicalRGB=body.gradient.rgb;
+                    const wireRGB=body.map.map.map(address=>address<0?[0,0,0]:physicalRGB[address]);
+                    replies[route].trace={transport:'JSON',path:'matrix',physicalRGB,wireRGB};
+                }
                 return {ok:true,json:async()=>({success:true,...replies[route]})};
             };
             location.hash='#setup/identify';
@@ -104,9 +109,30 @@ class StudioBrowserTests(unittest.TestCase):
         self.js("document.getElementById('guidedHelp').click();")
         self.wait("return !document.querySelector('[data-area=advanced]').hidden")
         self.assertEqual(self.js("return [$('testPattern').value,$('validationPanel').value]"), ['panel', '6'])
+        self.js("""
+            $('testPattern').value='diagonal-split';
+            $('testPattern').dispatchEvent(new Event('change'));
+            $('samplingModel').value='shared-edge';
+            $('samplingModel').dispatchEvent(new Event('change'));
+        """)
+        self.assertEqual(self.js("return $('facingColorTable').rows.length"), 21)
+        self.assertTrue(self.js("""
+            return [...$('facingColorTable').rows].every(row=>row.cells[4].textContent==='0, 0, 0')
+                && [...$('facingColorTable').rows].filter(row=>row.cells[1].textContent==='Physical only').length===4;
+        """))
+        self.js("$('runPattern').click();")
+        self.wait("return !$('exportDiagnostic').disabled")
+        self.assertTrue(self.js("""
+            const log=JSON.parse($('diagnosticLog').textContent);
+            return log.request.gradient.model==='shared-edge'
+                && log.request.gradient.rgb.length===108
+                && log.spatial.pairs.every(pair=>pair.wire.delta.join(',')==='0,0,0')
+                && [...$('facingColorTable').rows].every(row=>row.cells[5].textContent==='0, 0, 0');
+        """))
         self.js("location.hash='#advanced/matrix';")
         self.wait("return !document.querySelector('[data-tool=matrix]').hidden")
         self.assertTrue(self.js("return Array.from($('mapChoice').options).some(x=>x.value==='pitch-50')"))
+        self.assertTrue(self.js("return $('matrixMetrics').textContent.includes('21 / 21')"))
         self.js("$('mapChoice').value='pitch-50';$('mapChoice').dispatchEvent(new Event('change'));location.hash='#advanced/patterns';")
         self.wait("return $('diagnosticMap').textContent.includes('24 × 24')")
         self.js("location.hash='#setup/apply';")

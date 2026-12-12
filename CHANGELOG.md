@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Compare panel-center, independent-zone and exact shared-midpoint sampling in Advanced Troubleshooting. Show target and transmitted RGB differences for electrical and physical-only seams.
+- Add a diagonal red/blue split and a matrix candidate that puts all 21 facing pairs on adjacent cells in the 18-panel fixture while retaining 108 unique addresses.
+
 - Normalize diagonal and radial gradients to the occupied wall positions so sparse layouts use the full color range.
 - Hold static diagnostics for 15 seconds, allow 15 seconds for each rotation sequence and 10 seconds per guided shared-edge pair. Show expected results and example mismatches during guided checks.
 

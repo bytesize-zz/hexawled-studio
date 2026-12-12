@@ -200,12 +200,63 @@ for(const flat of [false,true]){
         assert.equal(result.duplicates,0);
       }
     }
+    const facing=MatrixAnalysis.compare(project,panels).get('facing-neighbors');
+    assert.equal(facing.facingNeighbors,facing.sharedCount);
+    assert.equal(facing.unique,panels.length*6);
     const selectedMap=H.map(project);
     const split=Gradient.sample(project,panels,selectedMap,'vertical-split');
     assert.ok(split.some(zone=>zone.rgb[0]===25) && split.some(zone=>zone.rgb[2]===25));
     assert.ok(split.every(zone=>zone.rgb[1]===0 && zone.rgb[0]+zone.rgb[2]===25));
   }
 }
+const neighborCandidate=alternatives.get('facing-neighbors');
+assert.deepEqual([neighborCandidate.width,neighborCandidate.height,neighborCandidate.unique],
+  [fixtureMatrix.width,fixtureMatrix.height,108]);
+assert.equal(neighborCandidate.facingNeighbors,21);
+assert.equal(compact.facingNeighbors,0);
+assert.equal(candidate.facingNeighbors,9);
+assert.equal(neighborCandidate.collisions,0);
+assert.equal(neighborCandidate.distances.filter(pair=>pair.facing&&pair.manhattan===1).length,21);
+assert.deepEqual(neighborCandidate.map.map.filter(address=>address>=0).sort((a,b)=>a-b),
+  Array.from({length:108},(_,address)=>address));
+
+for(const flat of [false,true]){
+  for(const direction of [1,-1]){
+    for (let turn=0;turn<6;turn++){
+      const project={...installation,flat,direction,input:H.mod(installation.input+turn),
+        links:installation.links.map(link=>({...link,edge:H.mod(link.edge+turn)}))};
+      const panels=H.layout(project), matrix=H.map(project), edges=H.edgeAdjacencies(project,panels,matrix);
+      for(const pattern of ['horizontal','vertical','diagonal','radial','horizontal-split','vertical-split','diagonal-split']){
+        const samples=Object.fromEntries(Gradient.models.map(model=>[model,Gradient.sample(project,panels,matrix,pattern,model)]));
+        const shared=samples['shared-edge'];
+        const comparisons=Gradient.facingColors(edges,samples);
+        assert.equal(comparisons.length,21);
+        assert.equal(comparisons.filter(pair=>!pair.electrical).length,4);
+        for(const record of comparisons){
+          const a=shared[record.first.address], b=shared[record.second.address];
+          assert.notEqual(a.address,b.address);
+          assert.notDeepEqual([a.column,a.row],[b.column,b.row]);
+          assert.deepEqual([a.physicalX,a.physicalY],[b.physicalX,b.physicalY]);
+          assert.deepEqual(record.byModel['shared-edge'].delta,[0,0,0]);
+        }
+        assert.equal(shared.length,new Set(shared.map(zone=>zone.address)).size);
+        for(let i=0;i<samples.center.length;i+=6){
+          const panelColors=samples.center.slice(i,i+6).map(zone=>zone.rgb.join(','));
+          assert.equal(new Set(panelColors).size,1);
+        }
+        if(pattern.endsWith('split')){
+          assert.ok(shared.some(zone=>zone.rgb[0]===25)&&shared.some(zone=>zone.rgb[2]===25));
+          assert.ok(shared.every(zone=>zone.rgb[1]===0&&zone.rgb[0]+zone.rgb[2]===25));
+        }
+      }
+      const experiment=MatrixAnalysis.compare(project,panels).get('facing-neighbors');
+      assert.equal(experiment.facingNeighbors,experiment.sharedCount);
+      assert.equal(experiment.unique,108);
+      assert.equal(experiment.missing.length,0);
+    }
+  }
+}
+console.log('Spatial continuity across all 21 contacts, rotations and orientations passed');
 console.log('Matrix comparison, full layout coverage and spatial split regressions passed');
 
 const Navigation = require('./navigation.js');
