@@ -263,6 +263,8 @@ const Navigation = require('./navigation.js');
 assert.deepEqual(Navigation.route('',false),{area:'setup',detail:'connect'});
 assert.deepEqual(Navigation.route('#setup/finish',false),{area:'setup',detail:'connect'});
 assert.deepEqual(Navigation.route('#setup/finish',true),{area:'setup',detail:'finish'});
+assert.deepEqual(Navigation.route('#setup/identify',false),{area:'setup',detail:'apply'});
+assert.deepEqual(Navigation.route('#setup/confirm',false),{area:'setup',detail:'apply'});
 assert.deepEqual(Navigation.route('#validation',true),{area:'validation',detail:''});
 assert.deepEqual(Navigation.route('#advanced/matrix',false),{area:'advanced',detail:'matrix'});
 assert.deepEqual(Navigation.route('#advanced',false),{area:'advanced',detail:'patterns'});

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Streamline standard installation to Controller, Layout, Apply and Done. Keep two panel checks optional and give each diagnostic a single home.
+
 - Compare panel-center, independent-zone and exact shared-midpoint sampling in Advanced Troubleshooting. Show target and transmitted RGB differences for electrical and physical-only seams.
 - Add a diagonal red/blue split and a matrix candidate that puts all 21 facing pairs on adjacent cells in the 18-panel fixture while retaining 108 unique addresses.
 

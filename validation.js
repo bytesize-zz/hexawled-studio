@@ -2,8 +2,7 @@
 
 (() => {
   const patternNames = {
-    address:'Single physical address', panel:'Identify panel', zone:'Single connector edge',
-    alternating:'Alternating red and dark zones', six:'Six colors on one panel',
+    zone:'Single RGBIC zone', alternating:'Alternating red and dark zones',
     rotation:'Clockwise / counterclockwise sequence', edge:'Shared edge',
     'vertical-split':'Vertical red / blue split', 'horizontal-split':'Horizontal red / blue split',
     'diagonal-split':'Diagonal red / blue split',
@@ -27,7 +26,7 @@
   let guidedIndex = 0, heldPoll = 0;
 
   opt($('testPattern'),Object.entries(patternNames));
-  $('testPattern').value='alternating';
+  $('testPattern').value='zone';
   opt($('validationPort'),ports.map(port=>[port,`Connector ${port}`]));
 
   function filterEdges(){
@@ -119,9 +118,11 @@
     const pair=$('validationEdge').value===''?null:edges[+$('validationEdge').value];
     const edgeIndex=$('validationEdge').selectedIndex;
     const order=rotationOrder();
-    $('advancedPanelControls').hidden=!['panel','zone','six','rotation'].includes(pattern);
-    $('addressControls').hidden=pattern!=='address';
-    $('portControls').hidden=pattern!=='zone'&&pattern!=='rotation';
+    const byAddress=pattern==='zone'&&$('zoneBasis').value==='address';
+    $('advancedPanelControls').hidden=pattern!=='rotation'&&(pattern!=='zone'||byAddress);
+    $('zoneControls').hidden=pattern!=='zone';
+    $('addressControls').hidden=!byAddress;
+    $('portControls').hidden=$('advancedPanelControls').hidden;
     $('rotationControls').hidden=pattern!=='rotation';
     $('edgeControls').hidden=pattern!=='edge';
     $('validationPrev').disabled=edgeIndex<=0;
@@ -135,13 +136,12 @@
     }
 
     const descriptions={
-      zone:describe(zone), rotation:'Connectors '+order.join(' → '),
+      zone:byAddress?`Physical LED ${$('physicalAddress').value}`:describe(zone), rotation:'Connectors '+order.join(' → '),
       edge:pair?[pair.electrical?'Electrical link':'Physical contact only',...([pair.first,pair.second].map(end=>{
         const cell=currentMap.map.indexOf(end.address);
         return `${describe(end)} · cell (${cell%currentMap.width}, ${Math.floor(cell/currentMap.width)})`;
       }))].join(' / '):'There are no shared edges in this filter.',
-      alternating:'Every panel repeats red, dark, red, dark, red, dark in address order.',
-      six:'Red → green → blue → amber → magenta → cyan in address order.'
+      alternating:'Every panel repeats red, dark, red, dark, red, dark in address order. The diffuser can make this look mostly red.'
     };
     if (pattern==='diagonal'||pattern==='radial'){
       descriptions[pattern]=pattern==='diagonal'
@@ -168,9 +168,9 @@
     $('validationOverlay')?.remove();
     if(view.area!=='advanced'||view.detail!=='patterns')return;
     const overlay=svg('g',{id:'validationOverlay','pointer-events':'none','aria-hidden':'true'});
-    if(pattern==='zone'||pattern==='rotation')edgeLine(overlay,zone,82);
+    if((pattern==='zone'&&!byAddress)||pattern==='rotation')edgeLine(overlay,zone,82);
     if(pattern==='edge'&&pair)edgeLine(overlay,pair.first,Math.sqrt(3)*50);
-    if(pattern==='address'){
+    if(byAddress){
       const address=+$('physicalAddress').value,panel=Math.floor(address/6);
       edgeLine(overlay,{panel:panel+1,edge:H.zoneEdge(s,panels[panel].input,address%6)},82);
     }
@@ -232,9 +232,12 @@
   };
 
   function patternBody(pattern,matrix=currentMap,model='zone'){
-    const panel=session.panel;
-    if(pattern==='address')return {addresses:[+$('physicalAddress').value]};
-    if(pattern==='zone')return {addresses:[selectedZone(+$('validationPort').value).address]};
+    if(pattern==='zone'){
+      const address=$('zoneBasis').value==='address'
+        ? +$('physicalAddress').value
+        : selectedZone(+$('validationPort').value).address;
+      return {addresses:[address]};
+    }
     if(pattern==='rotation')return {rotation:rotationOrder().map(port=>selectedZone(port).address)};
     if(pattern==='edge'){
       const pair=edges[+$('validationEdge').value];
@@ -244,14 +247,13 @@
       const sample=HexaGradient.sample(s,panels,matrix,pattern,model);
       return {gradient:{model,rgb:sample.map(zone=>zone.rgb)}};
     }
-    return {pattern,panel};
+    return {pattern};
   }
-
-  async function sendPattern(status,body,map,technical=false,lookFor='Look at the wall while the test runs.', evidence=null){
+  async function sendPattern(status,body,map,technical=false,evidence=null){
     return withControllerControls(async()=>{
       const request={transport:'json',path:'auto',...body,map,trace:technical};
       if(technical)log=null;
-      status.textContent=technical?'Watch the wall while the diagnostic runs.':lookFor;
+      status.textContent=technical?'Watch the wall while the diagnostic runs.':'Look at the wall while the test runs.';
       try{
         const response=await api('mapping-validation',request,true);
         if(technical){
@@ -285,19 +287,6 @@
     });
   }
 
-  for(const [id,zone] of [['identify',null],['zone0',0],['zone1',1]]){
-    $(id).onclick=async()=>{
-      const body=zone===null?{pattern:'panel',panel:session.panel}:{addresses:[session.panel*6+zone]};
-      const expected=zone===null
-        ? 'Only panel '+(session.panel+1)+' should light green. A different panel lighting up indicates a mismatch.'
-        : 'Only the edge at connector '+H.zonePort(s,panels[session.panel].input,zone)
-          +' should light green. A different edge lighting up indicates a mismatch.';
-      const sent=await sendPattern($('teststatus'),{...body,purpose:'identify'},projectMap,false,
-        'Watch for about 15 seconds. '+expected);
-      $('identifyHelp').hidden=sent!==false;
-      $('setupInstallMode').hidden=!/map|matrix|segment|physical addresses/i.test($('teststatus').textContent);
-    };
-  }
   $('runPattern').onclick=()=>{
     const pattern=$('testPattern').value;
     const comparison=spatial.includes(pattern)?facingComparison(pattern,currentMap):null;
@@ -305,7 +294,7 @@
     const model=$('samplingModel').value;
     const body=comparison?{gradient:{model,rgb:comparison.samples[model].map(zone=>zone.rgb)}}:patternBody(pattern);
     sendPattern($('validationStatus'),{...body,transport:$('transport').value,path:$('addressing').value},
-      currentMap,true,undefined,evidence);
+      currentMap,true,evidence);
   };
   function traceLabel(run) {
     const trace=run.response.trace, model=modelNames[run.request.gradient?.model];
@@ -327,7 +316,7 @@
   }
   $('referenceDiagnostic').onclick=()=>{reference=log;showComparison();};
   $('exportDiagnostic').onclick=()=>download('hexawled-diagnostic.json',{reference,lastRun:log});
-  for(const id of ['validationPort','validationDirection','physicalAddress','validationEdge','transport','addressing']){
+  for(const id of ['zoneBasis','validationPort','validationDirection','physicalAddress','validationEdge','transport','addressing']){
     $(id).onchange=showPattern;
   }
   $('samplingModel').onchange=()=>{
@@ -410,78 +399,69 @@
   });
 
   const guidedTests=[
-    ['Identify a panel','Only the selected panel should light green.','A different panel lights up.','panel'],
-    ['Verify individual RGBIC zones','Look for alternating red and dark zones on each panel.','An entire panel lights solid red.','alternating'],
-    ['Verify panel rotation','Follow the six edges clockwise from connector 0 on the illuminated front.','The light skips an edge or moves counterclockwise.','rotation'],
-    ['Verify representative shared edges','Look for two lit, facing edges. Studio tests an electrical pair and a physical-only pair when the layout has both.','One edge stays dark or the two lit edges do not face each other.','edge'],
-    ['Verify spatial color distribution','Viewed from the front, the red and blue halves should meet along a vertical boundary across the wall.','The colors swap sides or meet along a horizontal boundary.','vertical-split']
+    {
+      title:'Identify a panel', pattern:'panel',
+      expected:'Only the selected panel should light green.',
+      failure:'A different panel lights up.'
+    },
+    {
+      title:'Check panel colors', pattern:'six',
+      expected:'Look for red, green, blue, amber, magenta and cyan on the selected panel.',
+      failure:'The whole panel shows one color. If the colors are hard to distinguish, skip this check.'
+    }
   ];
   const observations=[...document.querySelectorAll('[data-observation]')];
-
-  function guidedEdges(){
-    return [edges.find(pair=>pair.electrical),edges.find(pair=>!pair.electrical)].filter(Boolean);
+  const observationKey=index=>`${session.panel}:${index}`;
+  let currentGuidedPanel;
+  function clearGuidedStatus(){
+    $('guidedStatus').textContent='';
+    delete $('guidedStatus').dataset.failed;
   }
+
   function renderGuided(){
-    const [title,expected,failure,pattern]=guidedTests[guidedIndex];
-    const observation=session.observations.get(guidedIndex);
-    $('guidedTitle').textContent=title;
-    const edgeCount=guidedEdges().length;
-    $('guidedExpected').textContent=pattern==='edge'&&!edgeCount
-      ? 'This layout has no shared edges. Mark this step skipped.'
-      : (pattern==='edge'?'Watch each pair for 10 seconds. ':'Watch for about 15 seconds. ')+expected;
-    $('guidedFailure').textContent=pattern==='edge'&&!edgeCount?'':'Example of a mismatch · '+failure;
-    $('guidedPanel').disabled=deploying||activeHold;
-    $('guidedPanel').hidden=pattern!=='panel'&&pattern!=='rotation';
-    $('guidedPanel').labels[0].hidden=$('guidedPanel').hidden;
-    $('guidedRun').disabled=deploying||activeHold||(pattern==='edge'&&!guidedEdges().length);
+    if(currentGuidedPanel!==session.panel){
+      currentGuidedPanel=session.panel;
+      clearGuidedStatus();
+    }
+    const {expected,failure}=guidedTests[guidedIndex];
+    const observation=session.observations.get(observationKey(guidedIndex));
+    $('guidedExpected').textContent='Watch for about 15 seconds. '+expected;
+    $('guidedFailure').textContent='Example of a mismatch · '+failure;
     $('guidedProgress').replaceChildren(...guidedTests.map((test,index)=>{
       const item=document.createElement('li'),button=document.createElement('button');
       button.type='button';
       button.className='step-link';
-      button.textContent=String(index+1);
-      const result=session.observations.get(index);
-      button.setAttribute('aria-label',test[0]+(result?', '+result:''));
+      button.textContent=test.title;
+      const result=session.observations.get(observationKey(index));
+      if(result)button.setAttribute('aria-label',test.title+', '+result);
       if(index===guidedIndex)button.setAttribute('aria-current','step');
-      button.onclick=()=>guidedStep(index);
+      button.disabled=deploying;
+      button.onclick=()=>{
+        guidedIndex=index;
+        clearGuidedStatus();
+        renderGuided();
+      };
       item.append(button);return item;
     }));
-    for(const button of observations)button.setAttribute('aria-pressed',button.dataset.observation===observation);
-    const guidance={panel:'Check chain order and bus length.',alternating:'Compare one address and six colors on a panel.',
-      rotation:'Check connector order and calibration.',edge:'Check the two connectors and their chain relationship.',
-      'vertical-split':'Compare the split in raw and mapped modes.'};
-    $('guidedResult').textContent=observation
-      ? `Physical observation · ${observation}.`+(observation==='Failed'?' '+guidance[pattern]:'')
-      : 'Physical observation pending.';
-    $('guidedHelp').hidden=observation!=='Failed'&&$('guidedStatus').dataset.failed!=='true';
-    $('guidedNext').disabled=guidedIndex===guidedTests.length-1;
-    $('guidedPrev').disabled=guidedIndex===0;
-  }
-  function guidedStep(index){
-    guidedIndex=index;
-    $('guidedStatus').textContent='';
-    delete $('guidedStatus').dataset.failed;
-    renderGuided();
-  }
-  $('guidedPrev').onclick=()=>guidedStep(guidedIndex-1);
-  $('guidedNext').onclick=()=>guidedStep(guidedIndex+1);
-  $('guidedHelp').onclick=()=>{
-    const pattern=guidedTests[guidedIndex][3];
-    $('testPattern').value=pattern;
-    if(pattern==='edge'){
-      $('edgeFilter').value='all';
-      filterEdges();
+    for(const button of observations){
+      button.disabled=deploying;
+      button.setAttribute('aria-pressed',button.dataset.observation===observation);
     }
+    $('guidedResult').textContent=observation?`Physical observation · ${observation}`:'';
+    $('guidedHelp').hidden=observation!=='Failed'&&$('guidedStatus').dataset.failed!=='true';
+  }
+  $('guidedHelp').onclick=()=>{
+    $('testPattern').value='zone';
+    $('zoneBasis').value='connector';
   };
   for(const button of observations){
-    button.onclick=()=>{session.observations.set(guidedIndex,button.dataset.observation);renderGuided();};
+    button.onclick=()=>{session.observations.set(observationKey(guidedIndex),button.dataset.observation);renderGuided();};
   }
   $('guidedRun').onclick=async()=>{
     const index=guidedIndex;
-    const pattern=guidedTests[index][3];
-    let body;
-    if(pattern==='edge')body={pattern:'edge-sequence',pairs:guidedEdges().map(pair=>[pair.first.address,pair.second.address])};
-    else if(pattern==='rotation')body={rotation:ports.map(port=>selectedZone(H.mod(-port)).address)};
-    else body=patternBody(pattern,projectMap);
+    const {pattern}=guidedTests[index];
+    const body={pattern,panel:session.panel};
+    if(pattern==='panel')body.purpose='identify';
     const status=$('guidedStatus');
     const sent=await sendPattern(status,body,projectMap);
     if(guidedIndex===index){
@@ -489,13 +469,6 @@
       renderGuided();
     }
   };
-  $('checkConfiguration').onclick=()=>withControllerControls(async()=>{
-    const status=$('guidedConfig');
-    try{
-      const result=await api('check-project',{map:projectMap});
-      status.textContent='Automatic check passed. '+result.log[0]+'.';
-    }catch(error){status.textContent='Automatic check needs attention. '+error.message;}
-  });
 
   renderViews=()=>{
     if(view.area==='validation')renderGuided();

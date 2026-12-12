@@ -18,13 +18,13 @@ Requires Python 3 and a current browser. From the repository directory:
 python3 server.py
 ```
 
-Open <http://127.0.0.1:8765>. Enter your own WLED controller's private LAN IPv4 address and click Check controller. The local server binds to loopback only; do not expose it through a proxy or to the internet. This is a trusted-local-network prototype, not a hardened remote management service.
+Open <http://127.0.0.1:8765>. Studio listens only on this computer.
 
-1. Read the [hardware notes](docs/HARDWARE.md). In **Setup & Installation**, check your controller and confirm the H6061 profile.
+1. Read the [hardware notes](docs/HARDWARE.md). In **Setup & Installation**, enter the private LAN IPv4 address of your WLED controller.
 2. Choose the front-view orientation and first input edge. Add the panels in physical chain order using their printed output numbers.
-3. Identify a panel and check the first two zone positions. If the controller needs commissioning in 1D, Studio offers a backed-up installation-mode deployment as a next step.
-4. Apply the configuration and confirm the wall shows the expected dim red. Open WLED to choose your effect.
-5. For optional physical checks, open **Installation Validation**. **Advanced Troubleshooting** is available directly for transport comparisons, controller readback and recovery, map experiments and manual export.
+3. Apply the configuration. Studio saves a backup, verifies the result, and gives you a link to WLED to choose a native effect.
+
+The standard H6061 profile supplies the zone settings for new projects. **Validation** offers optional panel identification and a six-color check. Open **Advanced Troubleshooting** for individual zone tests, edge and rotation tests, spatial patterns, controller recovery, and map experiments.
 
 Use **Matrix & export** to download the map for manual application. The settings download is an instruction manifest. The layout export stores your project and controller address privately. See the [mapping audit and acceptance procedure](docs/MAPPING-VALIDATION.md).
 

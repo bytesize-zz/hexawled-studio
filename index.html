@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HexaWLED Studio</title>
 <style>
-:root{color-scheme:dark;--bg:#10141e;--card:#1b2230;--line:#354055;--muted:#a5b2c7;--accent:#a99bff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eef2ff;font:15px/1.5 system-ui,sans-serif}main{max-width:1250px;margin:auto;padding:24px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:27px;margin:0}h2{font-size:18px;margin:0 0 12px}p{margin:8px 0;color:var(--muted)}small{color:var(--muted)}.tag{color:var(--accent);font-size:12px;letter-spacing:1px;text-transform:uppercase}.grid{display:grid;grid-template-columns: minmax(0,1.5fr) minmax(300px,1fr);gap:16px;margin-top:18px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}button,input,select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:#252e40;color:#eef2ff}button{cursor:pointer}button:hover{border-color:var(--accent)}button:disabled{opacity:.4;cursor:not-allowed}button.primary{background:#a99bff;color:#151126;font-weight:700;border:0}label{display:block;color:var(--muted);font-size:13px;margin:10px 0 4px}input:not([type=checkbox]),select{max-width:100%;width:100%}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:0 1 auto}.metrics{display:flex;gap:24px;flex-wrap:wrap}.metric b{display:block;font-size:26px}.metric small{font-size:12px}.canvas{background:#121824;border:1px solid var(--line);border-radius:10px;margin:12px 0}svg{display:block;width:100%;height:420px}.ghost,.portMarker{cursor:pointer}.portMarker:hover circle,.portMarker:focus circle{stroke:#fff;stroke-width:3}.ghost:hover polygon,.ghost:focus polygon{stroke:#d9d2ff;fill:#514887}.note{border-left:3px solid #e7af65;padding-left:12px;color:#ffdbaf}.ok{color:#8ce3c1}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#111722;padding:12px;border-radius:8px;font-size:12px;max-height:230px;overflow:auto}a{color:var(--accent)}details{margin-top:12px}#matrix{overflow:auto;max-height:260px}#matrix canvas{image-rendering:pixelated;display:block;max-width:100%;object-fit:contain;object-position:left} .validation fieldset{border:0;padding:0;margin:0;min-width:0}.validation h3{margin:20px 0 5px;font-size:15px}.validation output{display:block;color:#ffdc95;margin:7px 0}.validation button[aria-pressed=true]{border-color:#ffdc95;color:#ffdc95}.validation-status{min-height:1.5em}
+:root{color-scheme:dark;--bg:#10141e;--card:#1b2230;--line:#354055;--muted:#a5b2c7;--accent:#a99bff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#eef2ff;font:15px/1.5 system-ui,sans-serif}main{max-width:1250px;margin:auto;padding:24px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:27px;margin:0}h2{font-size:18px;margin:0 0 12px}p{margin:8px 0;color:var(--muted)}small{color:var(--muted)}.tag{color:var(--accent);font-size:12px;letter-spacing:1px;text-transform:uppercase}.grid{display:grid;grid-template-columns: minmax(0,1.5fr) minmax(300px,1fr);gap:16px;margin-top:18px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}button,input,select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:#252e40;color:#eef2ff}button{cursor:pointer}button:hover{border-color:var(--accent)}button:disabled{opacity:.4;cursor:not-allowed}button.primary{background:#a99bff;color:#151126;font-weight:700;border:0}label{display:block;color:var(--muted);font-size:13px;margin:10px 0 4px}input:not([type=checkbox]),select{max-width:100%;width:100%}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:0 1 auto}.metrics{display:flex;gap:24px;flex-wrap:wrap}.metric b{display:block;font-size:26px}.metric small{font-size:12px}.canvas{background:#121824;border:1px solid var(--line);border-radius:10px;margin:12px 0}svg{display:block;width:100%;height:420px}.note{border-left:3px solid #e7af65;padding-left:12px;color:#ffdbaf}.ok{color:#8ce3c1}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#111722;padding:12px;border-radius:8px;font-size:12px;max-height:230px;overflow:auto}a{color:var(--accent)}details{margin-top:12px}#matrix{overflow:auto;max-height:260px}#matrix canvas{image-rendering:pixelated;display:block;max-width:100%;object-fit:contain;object-position:left} .validation fieldset{border:0;padding:0;margin:0;min-width:0}.validation h3{margin:20px 0 5px;font-size:15px}.validation output{display:block;color:#ffdc95;margin:7px 0}.validation button[aria-pressed=true]{border-color:#ffdc95;color:#ffdc95}.validation-status{min-height:1.5em}
 #gradientPreview{height:170px;background:#121824;border:1px solid var(--line);border-radius:8px;margin-top:8px}
 .gradient-table{max-height:210px;overflow:auto;margin-top:6px}
 .gradient-table table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:12px}
@@ -18,19 +18,22 @@
 nav{display:flex;gap:6px;flex-wrap:wrap;margin:18px 0}
 nav a,.step-link{display:inline-block;padding:8px 11px;background:#1e2636;border-radius:8px;text-decoration:none;color:#d9e2f5}
 nav a[aria-current=page],.step-link[aria-current=step]{background:#a99bff;color:#151126;font-weight:650}
-.connection-bar{display:flex;gap:12px;align-items:end;flex-wrap:wrap;padding:12px 16px}
-.connection-bar div:first-child{width:min(230px,100%)}.connection-bar p{flex:1 1 190px}
+
+
 .layout-title{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
 .layout-title p{margin:0}.grid{grid-template-columns:minmax(0,1.3fr) minmax(320px,1fr)}
 .workspace h2{font-size:23px;margin-bottom:8px}.workspace h3{margin:18px 0 6px}
 .steps{padding:0;display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0 0 18px;font-size:13px}
-.step-link[aria-disabled=true]{opacity:.5;pointer-events:none}.actions{margin-top:16px}.subnav{margin:0 0 16px}
+.actions{margin-top:16px}.subnav{margin:0 0 16px}
 summary{cursor:pointer;color:#d9d2ff}button[aria-pressed=true]{border-color:#e0d9ff}
 .status{min-height:1.5em}.status:empty{display:none}.table-wrap{overflow:auto}
 .data-table{width:100%;border-collapse:collapse;font-size:13px}
 .data-table th,.data-table td{padding:6px 8px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
 .wide .grid{grid-template-columns:1fr}.wide #layoutCard{display:none}
-@media(max-width:800px){.grid{grid-template-columns:1fr}.connection-bar{align-items:flex-end}.layout-title h2{margin-bottom:0}}
+@media(max-width:800px){.grid{grid-template-columns:1fr}.layout-title h2{margin-bottom:0}}
+#connectForm{max-width:420px}
+[data-progress]{padding:6px 9px;border-radius:8px;color:var(--muted)}
+[data-progress][aria-current=step]{background:var(--accent);color:#171124;font-weight:650}
 </style>
 </head>
 <body>
@@ -41,14 +44,10 @@ summary{cursor:pointer;color:#d9d2ff}button[aria-pressed=true]{border-color:#e0d
   </header>
   <nav aria-label="Studio areas">
     <a href="#setup" data-area-link="setup">Setup &amp; Installation</a>
-    <a href="#validation" data-area-link="validation">Installation Validation</a>
+    <a href="#validation" data-area-link="validation">Validation (optional)</a>
     <a href="#advanced" data-area-link="advanced">Advanced Troubleshooting</a>
   </nav>
-  <div class="card connection-bar">
-    <div><label for="ip">WLED controller address</label><input id="ip" inputmode="decimal" placeholder="Enter your controller IP"></div>
-    <button id="connect">Check controller</button><p id="connection" role="status">Offline layout is available.</p>
-    <button id="openWled" disabled>Open WLED</button>
-  </div>
+  <p id="controllerContext" hidden><span id="controllerLabel"></span><a id="controllerLink" href="#setup">Connect a controller</a></p>
   <p id="heldNotice" class="note" role="status" hidden></p>
   <div class="grid">
     <section class="card" id="layoutCard" aria-label="Project layout">
@@ -64,17 +63,20 @@ summary{cursor:pointer;color:#d9d2ff}button[aria-pressed=true]{border-color:#e0d
     <div class="workspace">
       <section class="card" data-area="setup">
         <ol class="steps" aria-label="Installation progress">
-          <li><a class="step-link" href="#setup">1 Connect</a></li>
-          <li><a class="step-link" href="#setup/layout">2 Layout</a></li>
-          <li><a class="step-link" href="#setup/identify">3 Identify</a></li>
-          <li><a class="step-link" href="#setup/apply">4 Apply</a></li>
-          <li><a class="step-link" href="#setup/confirm">5 Confirm</a></li>
-          <li><a class="step-link" href="#setup/finish">6 Finish</a></li>
+          <li data-progress="connect">1 Controller</li>
+          <li data-progress="layout">2 Layout</li>
+          <li data-progress="apply">3 Apply</li>
+          <li data-progress="finish">4 Done</li>
         </ol>
         <div data-step="connect">
           <h2>Connect your controller</h2>
-          <p>Enter your WLED address above. This setup uses the <strong>Govee Glide Hexa H6061</strong> profile with six RGBIC zones per panel.</p>
-          <div class="row actions"><a class="step-link" href="#setup/layout">Continue to layout</a></div>
+          <p>Set up Govee Glide Hexa H6061 with standard WLED.</p>
+          <form id="connectForm">
+            <label for="ip">WLED controller address</label>
+            <input id="ip" inputmode="decimal" placeholder="Enter your controller IP">
+            <p id="connection" class="status" role="status"></p>
+            <div class="row actions"><button id="connect" class="primary">Connect and continue</button><a href="#setup/layout">Plan layout offline</a></div>
+          </form>
         </div>
         <div data-step="layout" hidden>
           <h2>Build your physical layout</h2>
@@ -83,53 +85,30 @@ summary{cursor:pointer;color:#d9d2ff}button[aria-pressed=true]{border-color:#e0d
           <label for="inputEdge">First panel input edge viewed from the front</label><select id="inputEdge"></select>
           <label for="port">Output connector printed on the last panel</label><select id="port"></select>
           <p id="instruction"></p>
-          <div class="row actions"><button class="primary" id="addKnown">Add panel</button><button id="undo">Undo last</button><button id="rotate">Rotate 30°</button></div>
+          <div class="row actions"><button class="primary" id="addKnown">Add panel</button><button id="undo">Undo last</button></div>
           <p class="note">Disconnect power before moving or connecting panel cables. The dashed panel shows a possible next position.</p>
-          <div class="row actions"><a class="step-link" href="#setup/identify">Continue to identification</a></div>
-        </div>
-        <div data-step="identify" hidden>
-          <h2>Identify a panel</h2>
-          <label for="testPanel">Panel</label><select id="testPanel" data-panel></select>
-          <div class="row actions"><button id="identify" class="primary">Identify panel</button><button id="zone0">Light zone 0</button><button id="zone1">Light zone 1</button></div>
-          <p id="profile"></p>
-          <label><input type="checkbox" id="verified"> I confirmed both zone positions on my panels</label>
-          <details><summary>Adjust zone calibration</summary>
-            <label for="zoneOffset">Zone 0 clockwise steps from input</label><select id="zoneOffset"></select>
-            <label for="direction">Zone order viewed from front</label><select id="direction"><option value="1">Clockwise</option><option value="-1">Counterclockwise</option></select>
-          </details>
-          <p id="teststatus" class="status" role="status"></p>
-          <p id="identifyHelp" hidden><button type="button" id="setupInstallMode">Prepare controller for identification</button> <a href="#advanced/controller">Troubleshoot the controller</a></p>
-          <div class="row actions"><a class="step-link" href="#setup/apply">Continue to apply</a></div>
+          <div class="row actions"><a href="#setup">Back</a><a class="step-link" href="#setup/apply">Continue to apply</a></div>
         </div>
         <div data-step="apply" hidden>
           <h2>Apply the WLED configuration</h2>
-          <p id="deploySummary"></p><p id="exportstatus"></p>
-          <p>Studio saves a local backup. WLED reboots and displays a dim red confirmation.</p>
-          <div class="row actions"><button id="applyMode" class="primary">Apply configuration</button></div>
+          <p id="deploySummary"></p>
+          <p>Studio saves a local backup. WLED reboots and displays dim red.</p>
+          <div class="row actions"><a href="#setup/layout">Back</a><button id="applyMode" class="primary">Apply configuration</button></div>
           <p id="applyStatus" class="status" role="status"></p>
           <a id="applyHelp" href="#advanced/controller" hidden>Open troubleshooting and backups</a>
         </div>
-        <div data-step="confirm" hidden>
-          <h2>Confirm the installation</h2>
-          <p id="configurationStatus" role="status"></p>
-          <p>Check that all installed panels light red. You can run guided validation for a closer check.</p>
-          <div class="row actions"><button class="primary" id="confirmInstallation">The panels lit as expected</button><a href="#validation">Run guided validation</a></div>
-          <p><a href="#advanced/patterns">Troubleshoot uneven or missing light</a></p>
-        </div>
         <div data-step="finish" hidden>
           <h2>Installation complete</h2>
-          <p>Choose an effect in WLED. Your controller runs the installation independently of Studio.</p>
-          <div class="row actions"><button class="primary" id="finishWled">Open WLED</button><a href="#validation">Validate the installation</a></div>
+          <p>Studio verified the configuration. Open WLED to choose an effect.</p>
+          <div class="row actions"><button class="primary" id="finishWled">Open WLED</button><a href="#validation">Run optional checks</a></div>
         </div>
       </section>
 
       <section class="card" data-area="validation" hidden>
         <h2>Installation Validation</h2>
-        <p id="guidedConfig" role="status">Configuration readback pending.</p>
-        <button id="checkConfiguration">Check configuration</button>
         <ol id="guidedProgress" class="steps actions" aria-label="Validation progress"></ol>
         <label for="guidedPanel">Panel</label><select id="guidedPanel" data-panel></select>
-        <h3 id="guidedTitle"></h3><p id="guidedExpected"></p><p id="guidedFailure"></p>
+        <p id="guidedExpected"></p><p id="guidedFailure"></p>
         <div class="row actions"><button id="guidedRun" class="primary">Run test</button></div>
         <p id="guidedStatus" class="status" role="status"></p>
         <div class="row actions" id="guidedOutcomes" role="group" aria-label="Physical observation">
@@ -137,7 +116,6 @@ summary{cursor:pointer;color:#d9d2ff}button[aria-pressed=true]{border-color:#e0d
         </div>
         <p id="guidedResult" role="status"></p>
         <a id="guidedHelp" href="#advanced/patterns" hidden>Open the related advanced test</a>
-        <div class="row actions"><button id="guidedPrev">Previous</button><button id="guidedNext">Next</button></div>
       </section>
 
       <section class="card validation" data-area="advanced" hidden>
@@ -148,8 +126,12 @@ summary{cursor:pointer;color:#d9d2ff}button[aria-pressed=true]{border-color:#e0d
         <fieldset id="validationControls" data-tool="patterns">
           <label for="testPattern">Diagnostic pattern</label><select id="testPattern"></select>
           <div id="advancedPanelControls"><label for="validationPanel">Panel</label><select id="validationPanel" data-panel></select></div>
-          <div id="addressControls"><label for="physicalAddress">Physical address</label><select id="physicalAddress"></select></div>
-          <div id="portControls"><label for="validationPort">Starting connector</label><select id="validationPort"></select></div>
+          <div id="zoneControls">
+            <label for="zoneBasis">Select zone by</label>
+            <select id="zoneBasis"><option value="connector">Panel connector</option><option value="address">Physical address</option></select>
+            <div id="addressControls"><label for="physicalAddress">Physical address</label><select id="physicalAddress"></select></div>
+          </div>
+          <div id="portControls"><label for="validationPort">Connector</label><select id="validationPort"></select></div>
           <div id="rotationControls"><label for="validationDirection">Direction as viewed in Studio</label><select id="validationDirection"><option value="1">Clockwise</option><option value="-1">Counterclockwise</option></select></div>
           <div id="edgeControls">
             <label for="edgeFilter">Shared edge type</label><select id="edgeFilter"><option value="all">All</option><option value="electrical">Electrical</option><option value="physical">Physical only</option></select>
@@ -173,12 +155,15 @@ summary{cursor:pointer;color:#d9d2ff}button[aria-pressed=true]{border-color:#e0d
               <div class="gradient-table"><table><thead><tr><th>Panels · connector</th><th>Contact</th><th>Centers</th><th>Independent</th><th>Midpoints</th><th>Last run · wire</th></tr></thead><tbody id="facingColorTable"></tbody></table></div>
             </details>
           </div>
-          <div class="row">
-            <div><label for="transport">Transport</label><select id="transport"><option value="json">JSON individual pixels</option><option value="ddp">DDP realtime</option></select></div>
-            <div><label for="addressing">Addressing</label><select id="addressing"><option value="auto">Auto from controller</option><option value="raw">Raw physical addresses</option><option value="matrix">Mapped coordinates</option></select></div>
-          </div>
-          <p id="pathHelp"></p>
-          <p id="diagnosticMap"></p>
+          <details>
+            <summary>Transport and addressing</summary>
+            <div class="row">
+              <div><label for="transport">Transport</label><select id="transport"><option value="json">JSON individual pixels</option><option value="ddp">DDP realtime</option></select></div>
+              <div><label for="addressing">Addressing</label><select id="addressing"><option value="auto">Auto from controller</option><option value="raw">Raw physical addresses</option><option value="matrix">Mapped coordinates</option></select></div>
+            </div>
+            <p id="pathHelp"></p>
+            <p id="diagnosticMap"></p>
+          </details>
           <div class="row actions"><button class="primary" id="runPattern">Run pattern</button><button id="holdPattern" hidden>Hold for photos</button><button id="stopPattern" hidden>Stop</button></div>
           <p id="validationStatus" class="status" role="status"></p>
           <details><summary>Compare and export diagnostic evidence</summary>
@@ -198,6 +183,8 @@ summary{cursor:pointer;color:#d9d2ff}button[aria-pressed=true]{border-color:#e0d
           <details><summary>Generated LED map</summary><pre id="json"></pre></details>
           <div class="row actions"><button id="applyCandidate">Apply selected experimental map</button><button id="downloadMap">Download selected map</button><button id="copyMap">Copy selected map</button><button id="exportMatrix">Export comparison</button></div>
           <details><summary>Project mapping and manual configuration</summary>
+            <label for="zoneOffset">Zone 0 clockwise steps from input</label><select id="zoneOffset"></select>
+            <label for="direction">Zone order viewed from front</label><select id="direction"><option value="1">Clockwise</option><option value="-1">Counterclockwise</option></select>
             <label><input id="aspect" type="checkbox"> Use 2:3 aspect correction in the saved project</label>
             <pre id="settings"></pre><div class="row"><button id="downloadSetup">Download project settings</button><button id="editor">Open WLED file editor</button></div>
           </details>

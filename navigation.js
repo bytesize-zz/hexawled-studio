@@ -1,10 +1,11 @@
 (function (root) {
   'use strict';
-  const steps = ['connect', 'layout', 'identify', 'apply', 'confirm', 'finish'];
+  const steps = ['connect', 'layout', 'apply', 'finish'];
   const tools = ['patterns', 'matrix', 'controller'];
 
   function route(hash, complete) {
-    const [area, detail] = hash.replace(/^#/, '').split('/');
+    const [area, requested] = hash.replace(/^#/, '').split('/');
+    const detail = area === 'setup' && ['identify', 'confirm'].includes(requested) ? 'apply' : requested;
     if (area === 'advanced') return {area, detail: tools.includes(detail) ? detail : tools[0]};
     if (area === 'validation') return {area, detail: ''};
     return {area:'setup', detail:steps.includes(detail) && (detail !== 'finish' || complete) ? detail : steps[0]};
@@ -16,7 +17,7 @@
   }
 
   function create() {
-    return {panel:0, configured:null, finished:null, observations:new Map()};
+    return {panel:0, finished:null, observations:new Map()};
   }
 
   const api = {route, projectKey, create};
