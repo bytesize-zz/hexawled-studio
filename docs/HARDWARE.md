@@ -12,4 +12,6 @@ Observed calibration: local zone 0 at output 3, zone 1 at output 2. Because the 
 
 ## Power and expansion
 
-Nine panels have been operated successfully, but power draw has not been characterized. Brightness 25/255 was used in commissioning; this is not a safety guarantee. WLED current estimates are uncalibrated for these multi-LED zones. The supplied expansion cable fits unused output connectors and is intended for additional power. Isolation, backfeeding, connector ratings and safe power distribution for 20 panels are unresolved. Do not connect two independent power supplies in parallel unless their design explicitly supports it and the panel power paths are verified. No 20-panel electrical wiring procedure is provided here.
+The current reference installation has 18 functioning panels and 108 physical RGBIC addresses. It uses two original 24 V, 1.5 A adapters, separate positive domains, shared ground and one continuous data chain, with additional power near panel 11. The present power-contact insulation is experimental. The installation does not establish a permanent wiring design or characterize current, connector ratings or the limits of expansion. WLED current estimates are uncalibrated for these multi-LED zones. The 20-panel target is a software layout limit.
+
+Brightness 25/255 was used in commissioning. Verify the electrical design and isolate power before any wiring work.

@@ -20,14 +20,13 @@ python3 server.py
 
 Open <http://127.0.0.1:8765>. Enter your own WLED controller's private LAN IPv4 address and click Check controller. The local server binds to loopback only; do not expose it through a proxy or to the internet. This is a trusted-local-network prototype, not a hardened remote management service.
 
-1. Read [hardware notes](docs/HARDWARE.md) before modifying a controller. First establish reliable raw 1D LED control on a small number of panels. Disconnect power before changing wiring.
-2. Select point-up or flat-top orientation and the triangular input edge of the first panel, **viewed from the illuminated front**.
-3. Add panels in electrical chain order by selecting the actual numbered output ports. The next input is assumed to face the previous panel. Check the preview against the wall.
-4. Save the project. Installation mode can configure a raw 1D identity map, disabling 2D and rebooting the controller. Check LED length and calibrate zone 0 and zone 1 on multiple panels. Do not mark the calibration verified unless it matches the hardware.
-5. Click Apply configuration · 2D and confirm. Do not disconnect power or allow competing automations during deployment. Read the log and verify the output at low brightness.
-6. Open Mapping Validation to check individual connectors, physical shared edges, panel rotation and spatial gradients. Use **Stop** to end a held gradient and return control to WLED. Studio is optional at runtime. See the [mapping audit and acceptance procedure](docs/MAPPING-VALIDATION.md).
+1. Read the [hardware notes](docs/HARDWARE.md). In **Setup & Installation**, check your controller and confirm the H6061 profile.
+2. Choose the front-view orientation and first input edge. Add the panels in physical chain order using their printed output numbers.
+3. Identify a panel and check the first two zone positions. If the controller needs commissioning in 1D, Studio offers a backed-up installation-mode deployment as a next step.
+4. Apply the configuration and confirm the wall shows the expected dim red. Open WLED to choose your effect.
+5. For optional physical checks, open **Installation Validation**. **Advanced Troubleshooting** is available directly for transport comparisons, controller readback and recovery, map experiments and manual export.
 
-Manual export remains available: `ledmap.json` is the map file; `hexawled-wled-settings.json` is an instruction manifest, **not** a restorable WLED config. `hexawled-layout.json` stores your layout and controller address privately.
+Use **Matrix & export** to download the map for manual application. The settings download is an instruction manifest. The layout export stores your project and controller address privately. See the [mapping audit and acceptance procedure](docs/MAPPING-VALIDATION.md).
 
 ## Deployment and recovery
 
@@ -43,14 +42,10 @@ Physical address = `6 * panelIndex + localZone`. Front-view ports increase count
 
 ```sh
 node test.js
-python3 -m unittest test_deploy test_mapping_validation
-node --check app.js
-node --check gradient.js
-node --check validation.js
-python3 -m py_compile server.py deploy.py mapping_validation.py
+python3 -B -m unittest test_deploy test_mapping_validation test_browser
 ```
 
-Node.js is needed only for development tests. Python deployment and Mapping Validation tests simulate the controller. The original v0.5 hardware test does not constitute a safety certification or comprehensive regression test. The public-preview adjustments have not been retested on physical hardware.
+Node.js is needed only for development tests. Python controller tests use simulations. The optional browser regression uses headless Chromium and ChromeDriver and skips when either is unavailable. The [hardware checklist](docs/MAPPING-VALIDATION.md#minimal-physical-acceptance-checklist) covers the physical verification still pending for this branch.
 
 See [architecture and roadmap](docs/ARCHITECTURE.md), [hardware notes](docs/HARDWARE.md), [contribution guide](CONTRIBUTING.md) and [changelog](CHANGELOG.md).
 

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Split the interface into Setup & Installation, optional guided Installation Validation and directly accessible Advanced Troubleshooting. Preserve the existing project format and storage keys.
+- Use WLED JSON individual pixels for basic tests, with verified raw and mapped addressing, a shared physical RGB buffer, and recovery after an interrupted diagnostic. Retain bounded DDP for comparison and held gradients.
+- Add geometry-independent alternating zones, six colors, split patterns, moving rows and columns, and reference comparison exports.
+- Compare matrix occupancy, address coverage and geometric distortion. Offer valid isotropic candidates as explicitly applied experiments with backups.
+- Confirm the 18-panel controller reports 108 physical addresses and 984 virtual positions by read-only inspection. Add controller and Chromium regressions. Physical testing of the new paths is pending.
+
 - Added Mapping Validation with raw single-zone, shared-edge and rotation checks, plus horizontal, vertical, diagonal and radial gradients. Temporary DDP output returns control to WLED after each test.
 - Detect all shared edges from panel positions and show connector, RGBIC zone, physical address, matrix coordinates and electrical link status for each pair.
 - Audited the saved 18-panel layout and added geometry and controller simulations. The existing map algorithm, layout calibration and deployment engine are preserved. The 18-panel wall passed shared-edge and rotation checks.
