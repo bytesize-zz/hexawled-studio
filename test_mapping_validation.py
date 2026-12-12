@@ -2,6 +2,9 @@ import copy
 import json
 import math
 import struct
+import tempfile
+from pathlib import Path
+from urllib.error import HTTPError
 import unittest
 from threading import Event
 from unittest.mock import patch
@@ -66,11 +69,32 @@ class FakeController:
 
     def req(self, path):
         assert path == '/edit?func=download&path=/ledmap.json'
+        if self.map is None:
+            raise HTTPError(path,404,'Not Found',{},None)
         separators = (',', ':') if self.compact_map else None
         return json.dumps(self.map, separators=separators).encode()
 
     def state(self, change):
         self.writes.append(change)
+        if 'bri' in change:
+            self.runtime['bri'] = change['bri']
+            self.runtime['on'] = change['on']
+        if 'seg' in change:
+            seg = self.runtime['seg'][0]
+            seg['frz'] = 'i' in change['seg'] or change['seg']['frz']
+            if 'i' in change['seg']:
+                rgb = bytearray(self.info['leds']['count']*3)
+                for token in change['seg']['i']:
+                    if isinstance(token,int):
+                        index = token
+                    else:
+                        rgb[index*3:index*3+3] = bytes.fromhex(token)
+                        index += 1
+                self.frames.append(apply_wled_map(rgb,self.map,len(self.map['map'])-self.map['map'].count(-1))
+                                   if self.map is not None else bytes(rgb))
+                self.runtime['ps'] = -1
+        if 'pd' in change:
+            self.runtime['ps'] = change['pd']
         if 'lor' in change:
             self.runtime['lor'] = change['lor']
         if change.get('live') is False:
@@ -87,6 +111,7 @@ class FakeController:
         self.info['leds'] = {'count': self.cfg['hw']['led']['ins'][0]['len']}
         self.cfg['hw']['led'].pop('matrix', None)
         self.cfg['if']['live']['rlm'] = False
+        self.map = None
 
     def operation(self, m):
         self.info['leds'] = {'count': m['width'] * m['height'],
@@ -117,6 +142,7 @@ class MappingValidationTests(unittest.TestCase):
 
     def test_raw_pair_and_restore(self):
         c = self.controller
+        c.runtime['bri']=255
         before = copy.deepcopy(c.runtime)
         self.assertEqual(c.run(addresses=[2, 4]), 'Raw physical addresses')
         self.assertEqual(c.frames[0], bytes((0, 0, 0) * 2 + (0, 25, 0)
@@ -128,6 +154,7 @@ class MappingValidationTests(unittest.TestCase):
 
     def test_sequence_uses_one_realtime_window(self):
         c = self.controller
+        c.runtime['bri']=255
         order = [4, 3, 2, 1, 0, 5]
         c.run(rotation=order)
         self.assertEqual(len(c.frames), 24)
@@ -169,14 +196,14 @@ class MappingValidationTests(unittest.TestCase):
 
     def test_raw_gradient_is_independent_of_map_cell_order(self):
         reordered = dict(MAP, map=list(reversed(MAP['map'])))
-        self.assertEqual(validation.gradient_frame(MAP, TARGET, 'raw', 1, 255),
-                         validation.gradient_frame(reordered, TARGET, 'raw', 1, 255))
+        self.assertEqual(validation.address_frame(MAP, TARGET, 'raw'),
+                         validation.address_frame(reordered, TARGET, 'raw'))
 
     def test_gradient_corrects_double_dimming_and_caps_steady_bus_output(self):
         for brightness in (3, 24, 25, 50, 128, 254, 255):
             for gamma in (1, 2.2, 2.8):
                 with self.subTest(brightness=brightness, gamma=gamma):
-                    frame = validation.gradient_frame(MAP, TARGET, 'raw', gamma, brightness)
+                    frame = validation.encode_rgb(TARGET, gamma, brightness)
                     channel = math.floor(255 * (frame[0][0] / 255) ** gamma + 0.5)
                     bus_peak = channel if brightness == 255 else ((channel * brightness + 127) >> 8) | 1
                     self.assertLessEqual(bus_peak, validation.CHANNEL_LIMIT)
@@ -191,7 +218,7 @@ class MappingValidationTests(unittest.TestCase):
 
     def test_gamma_corrected_level_stays_bounded(self):
         for gamma in (0.1, 1, 2.2, 2.8, 3):
-            frame = validation.zone_frame(6, [3], gamma)
+            frame = validation.encode_rgb(validation.zone_frame(6, [3]), gamma, 255)
             predicted = int((frame[3][1] / 255) ** gamma * 255 + 0.5)
             self.assertLessEqual(predicted, validation.CHANNEL_LIMIT)
 
@@ -202,7 +229,7 @@ class MappingValidationTests(unittest.TestCase):
             with self.subTest(body=body), self.assertRaises(ValueError):
                 c.run(**body)
         with self.assertRaisesRegex(ValueError, '1D installation'):
-            c.run(gradient={'path': 'raw', 'rgb': TARGET})
+            c.run(transport='json',path='raw',gradient={'rgb': TARGET})
         with self.assertRaisesRegex(ValueError, 'turn on Respect'):
             c.run(gradient={'path': 'matrix', 'rgb': TARGET})
         c.operation(MAP)
@@ -233,6 +260,145 @@ class MappingValidationTests(unittest.TestCase):
         self.assertFalse(c.writes)
         self.assertFalse(c.frames)
 
+    def json_ready(self, mapped):
+        c = self.controller
+        if mapped:
+            c.operation(MAP)
+        else:
+            c.installation()
+        c.runtime['seg'] = [dict(id=0, start=0, stop=3 if mapped else 6,
+                                 startY=0, stopY=3 if mapped else 1, grp=1, spc=0, of=0,
+                                 rev=False, mi=False, rY=False, mY=False, tp=False, bm=0,
+                                 fx=28, m12=4, on=True, bri=255, frz=False)]
+        c.cfg['if']['live']['en'] = False  # JSON does not require the realtime receiver.
+        c.cfg['if']['live']['mso'] = True
+        c.cfg['light']['gc']['col'] = 1
+        return c
+
+    def test_json_alternating_canonical_and_raw_vs_mapped(self):
+        c = self.json_ready(False)
+        c.runtime['on'] = False
+        state = copy.deepcopy(c.runtime)
+        trace = {}
+        snapshots = []
+        body = {'map':MAP,'transport':'json','pattern':'alternating','path':'auto'}
+        self.assertEqual(validation.run(c,body,pause=lambda _:None,recovery=snapshots.append,trace=trace),
+                         'Raw physical addresses')
+        self.assertEqual(c.runtime,state)
+        self.assertEqual(trace['physicalRGB'],[(25,0,0),BLACK]*3)
+        self.assertEqual(snapshots[0]['state']['bri'],state['bri'])
+        self.assertIsNone(snapshots[1])
+        self.assertEqual(c.writes[0]['seg']['i'],[0,'f50000',2,'f50000',4,'f50000'])
+        self.assertNotIn('transition',c.writes[0])
+        self.assertNotIn('lor',c.writes[0])
+        raw = c.frames[-1]
+        c = self.json_ready(True)
+        c.cfg['if']['live']['rlm'] = False
+        self.assertEqual(c.run(transport='json',pattern='alternating',path='auto'),'Mapped virtual coordinates')
+        self.assertEqual(c.frames[-1],raw)
+
+    def test_json_vs_ddp_has_same_physical_frame_with_matching_encoding(self):
+        c = self.json_ready(True)
+        c.runtime['bri']=25
+        c.run(transport='json',path='matrix',pattern='six',panel=0)
+        expected = c.frames[-1]
+        c.cfg['if']['live'].update(en=True,mso=False,rlm=True)
+        c.run(transport='ddp',path='matrix',pattern='six',panel=0)
+        self.assertEqual(apply_wled_map(c.frames[-1], MAP, 6),expected)
+        self.assertEqual(len(set(expected[i:i+3] for i in range(0,len(expected),3))),6)
+
+    def test_full_twenty_panel_pattern_and_sparse_json_frames(self):
+        frame = validation.physical_frames(120,{'pattern':'alternating'},MAP)[0]
+        self.assertEqual(frame,[(25,0,0),BLACK]*60)
+        for width,height in [(24,41),(80,80)]:
+            cells = [-1] * (width*height)
+            for address in range(120):
+                cells[address*(len(cells)//120)]=address
+            matrix = {'width':width,'height':height,'map':cells}
+            logical=validation.address_frame(matrix,frame,'matrix')
+            self.assertEqual(len(validation.json_pixels(0,logical)['i']),120)
+        self.assertEqual(validation.json_pixels(0,[BLACK]),{'id':0,'frz':False,'i':[0,'000000']})
+        self.assertEqual(len(validation.physical_frames(6,{'pattern':'row'},MAP)),MAP['height'])
+
+    def test_json_compensates_for_master_brightness_gamma(self):
+        c = self.json_ready(False)
+        c.cfg['light']['gc'].update(bri=2.8,val=2.8)
+        c.cfg['light']['scale-bri'] = 99
+        before=copy.deepcopy(c.runtime)
+        c.run(transport='json',pattern='alternating')
+        master = c.writes[0]['bri']
+        self.assertGreater(master,25)
+        self.assertEqual(validation.brightness_at_bus(c.cfg,master),24)
+        self.assertEqual(c.runtime,before)
+
+    def test_setup_identification_accepts_existing_longer_raw_bus(self):
+        c = self.json_ready(False)
+        c.cfg['hw']['led']['ins'][0]['len'] = 12
+        c.runtime['seg'][0]['stop'] = 12
+        c.installation()
+        with self.assertRaisesRegex(ValueError,'exactly 6 physical'):
+            c.run(transport='json',pattern='alternating')
+        c.run(transport='json',pattern='panel',panel=0,purpose='identify')
+        self.assertEqual(len(c.frames[-1]),36)
+        self.assertEqual(c.frames[-1][18:],bytes(18))
+
+    def test_json_prerequisites_prevent_writes(self):
+        c=self.json_ready(False)
+        c.map={'map':[5,4,3,2,1,0]}
+        with self.assertRaisesRegex(ValueError,'identity map'):
+            c.run(transport='json',pattern='panel',panel=0)
+        c.map={'map':list(range(6))}
+        for key,value in [('grp',2),('spc',1),('of',1),('rev',True),('mi',True),('tp',True),
+                          ('on',False),('frz',True)]:
+            segment = c.runtime['seg'][0]
+            original=segment[key]
+            segment[key]=value
+            with self.assertRaises(ValueError):
+                c.run(transport='json',pattern='panel',panel=0)
+            segment[key]=original
+        c.info['live']=True
+        with self.assertRaisesRegex(ValueError,'active realtime'):
+            c.run(transport='json',pattern='panel',panel=0)
+        self.assertFalse(c.writes)
+
+    def test_json_restoration_runs_after_send_failure(self):
+        c=self.json_ready(False)
+        before=copy.deepcopy(c.runtime)
+        write=c.state
+
+        def unreliable(change):
+            write(change)
+            if 'i' in change['seg']:
+                raise OSError('request interrupted after delivery')
+
+        with patch.object(c,'state',side_effect=unreliable), self.assertRaisesRegex(OSError,'interrupted'):
+            c.run(transport='json',pattern='panel',panel=0)
+        self.assertEqual(c.runtime,before)
+
+    def test_failed_restoration_preserves_recovery_record(self):
+        c=self.json_ready(False)
+        body={'transport':'json','map':MAP,'addresses':[2]}
+        write=c.state
+        before=copy.deepcopy(c.runtime)
+
+        def unreliable(change):
+            if 'i' not in change['seg']:
+                raise OSError('disconnected')
+            write(change)
+
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(server.deploy,'BACKUPS',Path(directory)/'backups'):
+                with patch.object(c,'state',side_effect=unreliable), self.assertRaisesRegex(RuntimeError,'restoration failed'):
+                    validation.run(c,body,pause=lambda _:None,recovery=lambda value:server.save_recovery(c.ip,value))
+                with self.assertRaisesRegex(ValueError,'Restore the interrupted'):
+                    server.require_restored(c.ip)
+                recovery=server.recovery_path(c.ip)
+                self.assertEqual(recovery.stat().st_mode & 0o777,0o600)
+                validation.restore_json(c,json.loads(recovery.read_text()))
+                server.save_recovery(c.ip,None)
+                server.require_restored(c.ip)
+        self.assertEqual(c.runtime,before)
+
     def test_error_after_transmission_still_restores_override_and_exits_live(self):
         c = self.controller
         c.runtime['lor'] = 1
@@ -248,7 +414,7 @@ class MappingValidationTests(unittest.TestCase):
 
     def test_missing_ddp_readback_reports_failure_and_releases_override(self):
         c = self.controller
-        with self.assertRaisesRegex(RuntimeError, 'did not report DDP'):
+        with self.assertRaisesRegex(RuntimeError, 'did not report this DDP'):
             validation.run(c, {'map': MAP, 'addresses': [1]}, lambda *_: None, pause=lambda _: None)
         self.assertEqual(c.runtime['lor'], 2)
         self.assertFalse(c.info['live'])

@@ -2,6 +2,8 @@
 """Local-only static server and restricted WLED API relay; standard library only."""
 import ipaddress, json, os, urllib.request, urllib.parse, urllib.error, threading
 import signal
+import hashlib
+import tempfile
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -12,6 +14,33 @@ gradient_lock=threading.Lock()
 held_gradient=None
 
 
+def recovery_path(ip):
+    name = hashlib.sha256(ip.encode()).hexdigest() + '.json'
+    return deploy.BACKUPS.parent / 'interrupted-tests' / name
+
+
+def save_recovery(ip, snapshot):
+    path = recovery_path(ip)
+    if snapshot is None:
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as stream:
+        pending = Path(stream.name)
+        try:
+            json.dump(snapshot, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+            os.replace(pending, path)
+        finally:
+            pending.unlink(missing_ok=True)
+
+
+def require_restored(ip):
+    if recovery_path(ip).exists():
+        raise ValueError('Restore the interrupted JSON test in Advanced Troubleshooting before starting another operation.')
+
+
 def manage_gradient(ip, body):
     global held_gradient
     with gradient_lock:
@@ -20,7 +49,7 @@ def manage_gradient(ip, body):
         if body is None:
             if current is None or current.client.ip != ip:
                 return {'active':False}
-            return {'active':active,'name':current.name,'path':current.path,'problem':current.error}
+            return {'active':active,'name':current.name,'path':current.path,'addressing':current.addressing,'problem':current.error}
         if body.get('stop') is True:
             if active and current.client.ip == ip:
                 current.stop()
@@ -38,6 +67,7 @@ def manage_gradient(ip, body):
                 raise ValueError('A controller operation is already running')
             current=None
             try:
+                require_restored(ip)
                 current=mapping_validation.HeldGradient(deploy.Client(ip),body,operation_lock.release)
                 held_gradient=current
                 current.start()
@@ -46,7 +76,7 @@ def manage_gradient(ip, body):
                 if current is None or current.thread.ident is None:
                     operation_lock.release()
                 raise
-        return {'active':True,'name':current.name,'path':current.path}
+        return {'active':True,'name':current.name,'path':current.path,'addressing':current.addressing}
 
 
 def stop_held_gradient():
@@ -66,7 +96,7 @@ class Handler(SimpleHTTPRequestHandler):
         u=urllib.parse.urlsplit(self.path)
         try:
             ip=ipaddress.IPv4Address(urllib.parse.parse_qs(u.query)['ip'][0]); assert any(ip in ipaddress.ip_network(n) for n in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16')),'Private LAN address required'
-            if u.path in ('/api/deploy','/api/restore','/api/diagnostic','/api/backups','/api/mapping-validation','/api/gradient'):
+            if u.path in ('/api/deploy','/api/restore','/api/backups','/api/mapping-validation','/api/gradient','/api/inspect','/api/diagnostic-recovery','/api/check-project'):
                 self.manage(u.path,str(ip));return
             route={'/api/info':'/json/info','/api/state':'/json/state'}[u.path]
             body=None
@@ -76,6 +106,7 @@ class Handler(SimpleHTTPRequestHandler):
             locked=self.command=='POST'
             if locked and not operation_lock.acquire(blocking=False):raise ValueError('A controller operation is running')
             try:
+                if locked: require_restored(str(ip))
                 with opener.open(req,timeout=5) as r: payload=r.read(262144);json.loads(payload)
             finally:
                 if locked:operation_lock.release()
@@ -84,9 +115,13 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_response(502);self.send_header('Content-Type','text/plain; charset=utf-8');self.end_headers();self.wfile.write(str(e).encode())
     def manage(self,path,ip):
         log=[]
+        trace={}
         try:
             if path=='/api/gradient' and self.command=='GET':
                 result={'success':True,**manage_gradient(ip,None)}
+            elif path=='/api/inspect' and self.command=='GET':
+                result={'success':True, 'controller':mapping_validation.inspect(deploy.Client(ip)),
+                        'recoveryPending':recovery_path(ip).exists()}
             elif path=='/api/backups':
                 if self.command!='GET':raise ValueError('GET required')
                 client=deploy.Client(ip); identity=client.get('/json/info').get('deviceId')
@@ -107,13 +142,33 @@ class Handler(SimpleHTTPRequestHandler):
                     if not operation_lock.acquire(blocking=False):raise ValueError('Another controller operation is running. Stop any active gradient first.')
                     try:
                         client=deploy.Client(ip)
-                        if path=='/api/deploy':deploy.deploy(client,body['map'],body['mode'],log.append)
-                        elif path=='/api/restore':deploy.restore(client,body['name'],log.append)
-                        elif path=='/api/mapping-validation':log.append(mapping_validation.run(client,body))
-                        else:deploy.diagnostic(client,body['map'],body['pattern']);log.append('Diagnostic sent; verify visually on wall')
+                        if path=='/api/check-project':
+                            address_mode = mapping_validation.check_project(client,body['map'])
+                            log.append('Physical bus, map and segment verified · ' + ('2D operation' if address_mode=='matrix' else '1D installation'))
+                        elif path=='/api/diagnostic-recovery':
+                            path_to_snapshot = recovery_path(ip)
+                            if not path_to_snapshot.exists():
+                                raise ValueError('No interrupted JSON test was found for this controller')
+                            if client.get('/json/info').get('live'):
+                                raise ValueError('Stop the active realtime stream before restoring the test')
+                            mapping_validation.restore_json(client,json.loads(path_to_snapshot.read_text()))
+                            save_recovery(ip,None)
+                            log.append('Previous WLED state restored')
+                        elif path=='/api/deploy':
+                            deploy.deploy(client,body['map'],body['mode'],log.append)
+                            save_recovery(ip,None)
+                        elif path=='/api/restore':
+                            deploy.restore(client,body['name'],log.append)
+                            save_recovery(ip,None)
+                        elif path=='/api/mapping-validation':
+                            require_restored(ip)
+                            addressing=mapping_validation.run(client,body,recovery=lambda value:save_recovery(ip,value),
+                                                              trace=trace if body.get('trace') is True else None)
+                            log.append(f"{body.get('transport','ddp').upper()} · {addressing}. Test ended and WLED state restored.")
                     finally:operation_lock.release()
                     result={'success':True,'log':log}
         except Exception as e:result={'success':False,'log':log,'message':str(e)}
+        if trace: result['trace']=trace
         payload=json.dumps(result).encode();self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload)
     def do_GET(self):
         if self.path.startswith('/api/'): self.relay()

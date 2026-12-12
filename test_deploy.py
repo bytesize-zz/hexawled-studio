@@ -8,11 +8,12 @@ class Fake:
     def __init__(self):
         self.cfg={'hw':{'led':{'total':261,'maxpwr':6000,'matrix':{'mpc':1,'panels':[{'w':9,'h':29}]},'ins':[{'start':0,'len':36,'type':22,'pin':[16],'order':0,'rev':False,'skip':0}]}},'nw':{'ins':[{'ssid':'test'}]},'def':{'on':True,'ps':1,'bri':128}}
         self.files={'cfg.json':copy.deepcopy(self.cfg),'ledmap.json':{'width':9,'height':29,'map':list(range(36))+[-1]*225},'presets.json':{'1':{'bri':10}}}
+        self.live=False
         self.st={'on':True,'bri':10,'ledmap':0,'seg':[{'id':0,'start':0,'stop':9,'startY':0,'stopY':29}]};self.writes=[]
     def get(self,path):
         if path=='/json/cfg':return copy.deepcopy(self.cfg)
         if path=='/json/state':return copy.deepcopy(self.st)
-        led=self.cfg['hw']['led']; obj={'ver':'16.0.1','arch':'esp32','deviceId':'test','leds':{'count':led['total']}}
+        led=self.cfg['hw']['led']; obj={'ver':'16.0.1','arch':'esp32','deviceId':'test','live':self.live,'leds':{'count':led['total']}}
         if 'matrix' in led:obj['leds']['matrix']={k:led['matrix']['panels'][0][k] for k in ('w','h')}
         return obj
     def file(self,name,optional=False):return copy.deepcopy(self.files.get(name))
@@ -41,6 +42,11 @@ class Tests(unittest.TestCase):
     def test_bad_bus(self):
         self.c.files['cfg.json']['hw']['led']['ins'][0]['type']=0
         with self.assertRaises(ValueError):deploy.deploy(self.c,MAP,'operation',self.logs.append)
+        self.assertEqual(self.c.writes,[])
+    def test_live_stream_prevents_deployment_writes(self):
+        self.c.live=True
+        with self.assertRaisesRegex(ValueError,'Stop active realtime'):
+            deploy.deploy(self.c,MAP,'operation',self.logs.append)
         self.assertEqual(self.c.writes,[])
     def test_bad_readback(self):
         self.c.upload=lambda name,obj:None

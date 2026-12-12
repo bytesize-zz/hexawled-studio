@@ -61,8 +61,8 @@ def new_cfg(cfg,m,mode):
     c.setdefault('def',{}).update(on=False,ps=0,bri=25)
     return c
 
-def snapshot(client):
-    info=client.get('/json/info')
+def snapshot(client,info=None):
+    if info is None:info=client.get('/json/info')
     if info.get('ver')!='16.0.1' or info.get('arch')!='esp32' or not info.get('deviceId'):raise ValueError('This prototype targets WLED 16.0.1 on ESP32 only')
     cfg=client.file('cfg.json'); state=client.get('/json/state'); m=client.file('ledmap.json',True); presets=client.file('presets.json',True)
     return dict(identity=info['deviceId'],ip=client.ip,cfg=cfg,state=state,ledmap=m,presets=presets)
@@ -75,11 +75,15 @@ def backup(snap):
     return name
 
 def segment(n,m,mode):
-    return dict(id=0,start=0,stop=m['width'] if mode=='operation' else n,startY=0,stopY=m['height'] if mode=='operation' else 1,grp=1,spc=0,of=0,rev=False,mi=False,rY=False,mY=False,tp=False,frz=False,on=True,bri=255,m12=0,fx=0,col=[[255,0,0],[0,0,0],[0,0,0]])
+    return dict(id=0,start=0,stop=m['width'] if mode=='operation' else n,startY=0,stopY=m['height'] if mode=='operation' else 1,grp=1,spc=0,of=0,rev=False,mi=False,rY=False,mY=False,tp=False,frz=False,on=True,bri=255,m12=0,bm=0,fx=0,col=[[255,0,0],[0,0,0],[0,0,0]])
 
 def deploy(client,m,mode,log):
     if mode not in ('installation','operation'):raise ValueError('Unknown mode')
-    n=validate_map(m); snap=snapshot(client); log('Controller and original files read')
+    n=validate_map(m)
+    info=client.get('/json/info')
+    if info.get('live'):
+        raise ValueError('Stop active realtime input before applying configuration')
+    snap=snapshot(client,info); log('Controller and original files read')
     cfg=new_cfg(snap['cfg'],m,mode); name=backup(snap);log('Backup saved: '+name)
     wanted=m if mode=='operation' else {'map':list(range(n))}
     client.state({'on':False,'udpn':{'send':False,'recv':False,'rgrp':0}});log('Output switched off')
@@ -94,7 +98,7 @@ def deploy(client,m,mode,log):
     state=client.get('/json/state'); segs=[segment(n,m,mode)]+[{'id':v['id'],'stop':0} for v in state['seg'] if v['id']!=0]
     client.state({'on':True,'bri':25,'transition':0,'ledmap':0,'udpn':{'send':False,'recv':False,'rgrp':0},'mainseg':0,'lor':2,'seg':segs});
     actual=client.get('/json/state'); sg=next(v for v in actual['seg'] if v['id']==0)
-    fields=['start','stop','grp','spc','of','rev','mi']+(['startY','stopY','rY','mY','tp'] if mode=='operation' else [])
+    fields=['start','stop','grp','spc','of','rev','mi','on','bri','frz','m12','bm']+(['startY','stopY','rY','mY','tp'] if mode=='operation' else [])
     if actual.get('ledmap')!=0 or any(sg.get(k)!=segs[0][k] for k in fields) or len(actual['seg'])!=1:raise RuntimeError('Segment/map readback mismatch')
     log('Map active; full segment verified; red test at brightness 25/255')
     return name
@@ -116,24 +120,3 @@ def restore(client,name,log):
     client.ready(snap['identity'],lambda i,c:c['hw']['led']['ins']==cfg['hw']['led']['ins'] and c['hw']['led'].get('matrix')==cfg['hw']['led'].get('matrix'))
     st=snap['state'];client.state({'on':False,'bri':min(st.get('bri',25),25),'ledmap':st.get('ledmap',0),'udpn':{'send':False,'recv':False,'rgrp':0},'seg':st['seg']})
     log('Original map and hardware restored; output remains off for safety. Presets were not modified.')
-
-def diagnostic(client,m,pattern):
-    n=validate_map(m);info=client.get('/json/info'); state=client.get('/json/state');w,h=m['width'],m['height']
-    if info['leds'].get('matrix')!={'w':w,'h':h} or client.file('ledmap.json')!=m or state.get('ledmap')!=0:raise ValueError('Apply current layout before diagnostics')
-    sg=state['seg'][0]
-    if len(state['seg'])!=1 or any(sg.get(k)!=v for k,v in dict(start=0,stop=w,startY=0,stopY=h,grp=1,spc=0,of=0,rev=False,mi=False,rY=False,mY=False,tp=False).items()):raise ValueError('Reapply layout: segment changed')
-    if pattern not in ('horizontal','vertical','diagonal','blackout'):raise ValueError('Unknown pattern')
-    # Individual-pixel indices address virtual segment cells in 2D (row-major).
-    pixels=[]
-    for j in range(w*h):
-        x,y=j%w,j//w
-        t=x/max(1,w-1) if pattern=='horizontal' else y/max(1,h-1) if pattern=='vertical' else (x+y)/max(1,w+h-2)
-        r,g,b=(max(0,1-2*t),1-abs(2*t-1),max(0,2*t-1))
-        pixels.append('000000' if pattern=='blackout' or m['map'][j]<0 else '%02X%02X%02X'%tuple(round(255*c) for c in (r,g,b)))
-    client.state({'on':True,'bri':25,'transition':0,'udpn':{'send':False,'recv':False,'rgrp':0},'seg':{'id':0,'frz':False,'fx':0,'col':[[0,0,0]]}})
-    # Send bounded batches of explicit virtual indices (avoid oversized WLED JSON buffer).
-    active=[j for j,v in enumerate(m['map']) if v>=0]
-    for i in range(0,len(active),24):
-        vals=[]
-        for j in active[i:i+24]:vals.extend([j,pixels[j]])
-        client.state({'seg':{'id':0,'i':vals}})
