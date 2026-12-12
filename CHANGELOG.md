@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Publish a short setup guide and illustrated validation and troubleshooting guides. Show common diffuser behavior beside examples of wrong panel or zone output.
+
 - Stop guided tests when an observation is recorded or End Test is pressed. Add a connector-by-connector color reference and use green for ready actions, blue for information, neutral Back, and red for Stop.
 
 - Streamline standard installation to Controller, Layout, Apply and Done. Keep two panel checks optional and give each diagnostic a single home.

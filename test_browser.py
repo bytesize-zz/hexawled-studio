@@ -126,6 +126,9 @@ class StudioBrowserTests(unittest.TestCase):
                          ['/api/info', '/api/deploy'])
         self.js("location.hash='#validation';")
         self.wait("return !document.querySelector('[data-area=validation]').hidden")
+        self.js("$('guidedExample').open=true;")
+        self.wait("return $('guidedExample').querySelector('img').naturalWidth===640")
+        self.assertTrue(self.js("return $('guidedExample').querySelector('figcaption').textContent.includes('different panel')"))
         self.assertEqual(self.js("return [...$('guidedProgress').querySelectorAll('button')].map(button=>button.textContent)"),
                          ['Identify a panel', 'Check panel colors'])
         self.js("const select=$('guidedPanel');select.value=6;select.dispatchEvent(new Event('change'));$('guidedRun').click();")
@@ -139,6 +142,7 @@ class StudioBrowserTests(unittest.TestCase):
         """))
         self.js("$('guidedProgress').querySelectorAll('button')[1].click();$('guidedRun').click();")
         self.wait("return !$('guidedColorReference').hidden && $('guidedColorPanel').querySelectorAll('polygon').length===6")
+        self.assertTrue(self.js("return $('guidedExample').querySelector('img').getAttribute('src').endsWith('panel-color-blending.svg')"))
         self.assertTrue(self.js("return $('guidedColorLegend').textContent.includes('0 · Amber')"))
         self.js("$('guidedEnd').click();")
         self.wait("return $('guidedEnd').hidden && $('guidedStatus').textContent.includes('WLED resumed')")
@@ -154,6 +158,9 @@ class StudioBrowserTests(unittest.TestCase):
         self.js("document.getElementById('guidedHelp').click();")
         self.wait("return !document.querySelector('[data-area=advanced]').hidden")
         self.assertEqual(self.js("return [$('testPattern').value,$('validationPanel').value]"), ['zone', '6'])
+        self.js("$('advancedExample').open=true;")
+        self.wait("return $('advancedExample').querySelector('img').naturalWidth===640")
+        self.assertTrue(self.js("return $('advancedExample').querySelector('img').getAttribute('src').endsWith('zone-spill.svg')"))
         self.assertTrue(self.js("""
             return ![...$('testPattern').options].some(o=>['panel','six','address'].includes(o.value))
                 && !$('zoneControls').hidden;
@@ -167,6 +174,7 @@ class StudioBrowserTests(unittest.TestCase):
             $('samplingModel').dispatchEvent(new Event('change'));
         """)
         self.assertEqual(self.js("return $('facingColorTable').rows.length"), 21)
+        self.assertTrue(self.js("return $('advancedExample').querySelector('img').getAttribute('src').endsWith('facing-edge-seam.svg')"))
         self.assertTrue(self.js("""
             return [...$('facingColorTable').rows].every(row=>row.cells[4].textContent==='0, 0, 0')
                 && [...$('facingColorTable').rows].filter(row=>row.cells[1].textContent==='Physical only').length===4;
@@ -193,6 +201,12 @@ class StudioBrowserTests(unittest.TestCase):
         self.assertEqual(self.js("return JSON.parse(localStorage.getItem('hexa-v3')).links.length"),17)
         deploy = self.js("return calls.filter(call=>call.route==='/api/deploy').at(-1)")
         self.assertEqual([deploy['body']['map']['width'],deploy['body']['map']['height']],[24,41])
+
+
+    def test_spatial_wave_example_runs_locally(self):
+        self.webdriver(self.session + '/url', {'url': self.site + '/docs/examples/hexagon-wave.html'})
+        self.wait("return document.getElementById('status').textContent.includes('20 panels · 120 zones')")
+        self.assertEqual(self.js("return document.querySelectorAll('#wall polygon').length"), 120)
 
 
 if __name__ == '__main__':

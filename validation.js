@@ -13,6 +13,28 @@
   const gradients = ['horizontal','vertical','diagonal','radial'];
   const spatial = [...gradients, 'vertical-split', 'horizontal-split', 'diagonal-split'];
   const modelNames = {center:'Panel centers',zone:'Independent RGBIC zones','shared-edge':'Shared-edge midpoints'};
+  const examples = {
+    panel:{
+      file:'identify-panel.svg',
+      alt:'Panel 2 lights in the expected example. Panel 1 lights in the mismatch example.',
+      caption:'The selected panel can glow across its full surface. A different panel lighting up points to a mismatch.'
+    },
+    six:{
+      file:'panel-color-blending.svg',
+      alt:'Six distinct reference colors compared with a pale center and colored edges on a diffused panel.',
+      caption:'Illustrated wall observation. A pale center is expected. Check which colors appear near each connector.'
+    },
+    diffusion:{
+      file:'zone-spill.svg',
+      alt:'One red zone lights much of a panel, and alternating red and dark zones look mostly red.',
+      caption:'Illustrated wall observation. Look for the brightest edge when testing one zone. A different panel or a hotspot at the wrong edge is a stronger sign of an addressing problem.'
+    },
+    seam:{
+      file:'facing-edge-seam.svg',
+      alt:'Two matching turquoise edges in the geometric reference and a dark gap between matching edges on the physical wall.',
+      caption:'Illustrated wall observation. A visible seam can remain with matching RGB. If a split falls between panels, whole panels can also look mostly one color.'
+    }
+  };
   const ports = [0,1,2,3,4,5];
   const mapNames = {
     project:'Saved project mapping', compact:'Compact lattice', corrected:'2:3 aspect correction',
@@ -28,6 +50,16 @@
   opt($('testPattern'),Object.entries(patternNames));
   $('testPattern').value='zone';
   opt($('validationPort'),ports.map(port=>[port,`Connector ${port}`]));
+
+  function showExample(id,example){
+    const section=$(id);
+    section.hidden=!example;
+    if(!example)return;
+    const img=section.querySelector('img'), src='docs/images/'+example.file;
+    if(img.getAttribute('src')!==src)img.src=src;
+    img.alt=example.alt;
+    section.querySelector('figcaption').textContent=example.caption;
+  }
 
   function filterEdges(){
     const filter=$('edgeFilter').value;
@@ -149,6 +181,9 @@
         : 'The occupied zones nearest the center should be red. The farthest should be blue.';
     }
     $('patternDescription').textContent=descriptions[pattern]||'';
+    const example=['zone','alternating','rotation'].includes(pattern)?examples.diffusion
+      : (spatial.includes(pattern)||pattern==='edge')?examples.seam:null;
+    showExample('advancedExample',example);
     $('spatialPreview').hidden=!spatial.includes(pattern);
     if(spatial.includes(pattern))spatialPreview(pattern);
 
@@ -460,6 +495,7 @@
     const fallback='Look for red, green, blue, amber, magenta and cyan on the selected panel.';
     $('guidedExpected').textContent='Watch for up to 15 seconds. '+(pattern==='six'&&!guidePalette?fallback:expected);
     guidedColorReference(pattern);
+    showExample('guidedExample',examples[pattern]);
     $('guidedEnd').hidden=!guidedTest;
     $('guidedEnd').disabled=!!guidedTest?.stopping;
     $('guidedFailure').textContent='Example of a mismatch · '+failure;

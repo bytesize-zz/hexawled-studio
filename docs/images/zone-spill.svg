@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="235" viewBox="0 0 640 235" role="img" aria-labelledby="title description" font-family="system-ui, sans-serif">
+<title id="title">Red light spread in one H6061 panel</title>
+<desc id="description">One red source lights the upper-right edge with red spreading across the panel. Three alternating red and dark sources can make most of the panel look red.</desc>
+<defs><radialGradient id="single" cx=".76" cy=".2" r=".92"><stop stop-color="#ff5061"/><stop offset=".55" stop-color="#ac263d"/><stop offset="1" stop-color="#491727"/></radialGradient>
+<radialGradient id="alternate"><stop stop-color="#ff4654"/><stop offset="1" stop-color="#c12b40"/></radialGradient></defs>
+<rect width="640" height="235" rx="16" fill="#141b28"/>
+<g transform="translate(165 110)">
+<polygon points="76,0 38,66 -38,66 -76,0 -38,-66 38,-66" fill="url(#single)" stroke="#9babc8" stroke-width="2"/>
+<circle cx="40" cy="-35" r="7" fill="#fff3ef" stroke="#ff5c69" stroke-width="3"/>
+</g>
+<g transform="translate(475 110)">
+<polygon points="76,0 38,66 -38,66 -76,0 -38,-66 38,-66" fill="url(#alternate)" stroke="#9babc8" stroke-width="2"/>
+<g fill="#fff3ef" stroke="#ff5c69" stroke-width="3"><circle cx="40" cy="-35" r="7"/><circle cx="12" cy="48" r="7"/><circle cx="-49" cy="-14" r="7"/></g>
+<g fill="#3c1521" stroke="#f49099" stroke-width="2"><circle cx="52" cy="19" r="6"/><circle cx="-37" cy="32" r="6"/><circle cx="-10" cy="-50" r="6"/></g>
+</g>
+<text x="165" y="205" text-anchor="middle" fill="#f0f5ff" font-size="20">One zone lit</text>
+<text x="475" y="205" text-anchor="middle" fill="#f0f5ff" font-size="20">Alternating red and dark</text>
+</svg>

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="235" viewBox="0 0 640 235" role="img" aria-labelledby="title description" font-family="system-ui, sans-serif">
+<title id="title">Six-color reference and diffuser blending</title>
+<desc id="description">Six strongly colored wedges at left. The same colors remain visible around the edge of the second panel, with a pale blended center.</desc>
+<defs><clipPath id="panel"><polygon points="76,0 38,66 -38,66 -76,0 -38,-66 38,-66"/></clipPath>
+<filter id="soft" x="-35%" y="-35%" width="170%" height="170%"><feGaussianBlur stdDeviation="10"/></filter>
+<radialGradient id="center"><stop stop-color="#fff5ee" stop-opacity=".96"/><stop offset=".45" stop-color="#fff5ee" stop-opacity=".72"/><stop offset="1" stop-color="#fff5ee" stop-opacity="0"/></radialGradient></defs>
+<rect width="640" height="235" rx="16" fill="#141b28"/>
+<g transform="translate(165 110)">
+<polygon points="0,0 76.00,0.00 38.00,65.82" fill="#ff414a"/>
+<polygon points="0,0 38.00,65.82 -38.00,65.82" fill="#4bec78"/>
+<polygon points="0,0 -38.00,65.82 -76.00,0.00" fill="#426bff"/>
+<polygon points="0,0 -76.00,0.00 -38.00,-65.82" fill="#ff9d26"/>
+<polygon points="0,0 -38.00,-65.82 38.00,-65.82" fill="#ee4ee9"/>
+<polygon points="0,0 38.00,-65.82 76.00,-0.00" fill="#42eade"/>
+<polygon points="76,0 38,66 -38,66 -76,0 -38,-66 38,-66" fill="none" stroke="#9babc8" stroke-width="2"/>
+</g>
+<path d="M296 110h48m-10-10 10 10-10 10" fill="none" stroke="#84a1c9" stroke-width="3" stroke-linecap="round"/>
+<g transform="translate(475 110)">
+<g clip-path="url(#panel)"><g filter="url(#soft)">
+<polygon points="0,0 76.00,0.00 38.00,65.82" fill="#ff414a"/>
+<polygon points="0,0 38.00,65.82 -38.00,65.82" fill="#4bec78"/>
+<polygon points="0,0 -38.00,65.82 -76.00,0.00" fill="#426bff"/>
+<polygon points="0,0 -76.00,0.00 -38.00,-65.82" fill="#ff9d26"/>
+<polygon points="0,0 -38.00,-65.82 38.00,-65.82" fill="#ee4ee9"/>
+<polygon points="0,0 38.00,-65.82 76.00,-0.00" fill="#42eade"/>
+</g><circle r="77" fill="url(#center)"/></g>
+<polygon points="76,0 38,66 -38,66 -76,0 -38,-66 38,-66" fill="none" stroke="#9babc8" stroke-width="2"/>
+</g>
+<text x="165" y="210" text-anchor="middle" fill="#f0f5ff" font-size="20">Color reference</text>
+<text x="475" y="210" text-anchor="middle" fill="#f0f5ff" font-size="20">Pale center is normal</text>
+</svg>

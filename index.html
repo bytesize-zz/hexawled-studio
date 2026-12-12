@@ -44,6 +44,9 @@ summary{cursor:pointer;color:#9bc8ff}button[aria-pressed=true]{border-color:#e0d
 #guidedColorLegend{display:grid;grid-template-columns:repeat(2,auto);gap:4px 12px;padding:0;margin:0;list-style:none;font-size:13px}
 #guidedColorLegend li{display:flex;align-items:center;gap:6px}
 .color-swatch{display:inline-block;width:12px;height:12px;border-radius:3px}
+.observation-example figure{margin:8px 0}
+.observation-example img{display:block;width:100%;max-width:640px;height:auto}
+.observation-example figcaption{color:var(--muted);margin:8px 0}
 </style>
 </head>
 <body>
@@ -125,6 +128,10 @@ summary{cursor:pointer;color:#9bc8ff}button[aria-pressed=true]{border-color:#e0d
           <div class="row"><svg id="guidedColorPanel" viewBox="-110 -110 220 220" role="img"></svg><ul id="guidedColorLegend"></ul></div>
           <small>The diffuser can soften the boundaries between colors.</small>
         </figure>
+        <details id="guidedExample" class="observation-example">
+          <summary>What you might see on the wall</summary>
+          <figure><img alt=""><figcaption></figcaption></figure>
+        </details>
         <div class="row actions"><button id="guidedRun" class="primary">Run test</button><button id="guidedEnd" class="stop-action" hidden>End test</button></div>
         <p id="guidedStatus" class="status" role="status"></p>
         <div class="row actions" id="guidedOutcomes" role="group" aria-label="Physical observation">
@@ -132,6 +139,7 @@ summary{cursor:pointer;color:#9bc8ff}button[aria-pressed=true]{border-color:#e0d
         </div>
         <p id="guidedResult" role="status"></p>
         <a id="guidedHelp" href="#advanced/patterns" hidden>Open the related advanced test</a>
+        <p><a href="docs/VALIDATION.md" target="_blank" rel="noopener">Illustrated validation guide</a></p>
       </section>
 
       <section class="card validation" data-area="advanced" hidden>
@@ -139,6 +147,7 @@ summary{cursor:pointer;color:#9bc8ff}button[aria-pressed=true]{border-color:#e0d
         <nav class="subnav" aria-label="Troubleshooting tools">
           <a href="#advanced/patterns" data-tool-link="patterns">Patterns</a><a href="#advanced/matrix" data-tool-link="matrix">Matrix &amp; export</a><a href="#advanced/controller" data-tool-link="controller">Controller &amp; recovery</a>
         </nav>
+        <p><a href="docs/TROUBLESHOOTING.md" target="_blank" rel="noopener">Troubleshooting guide</a></p>
         <fieldset id="validationControls" data-tool="patterns">
           <label for="testPattern">Diagnostic pattern</label><select id="testPattern"></select>
           <div id="advancedPanelControls"><label for="validationPanel">Panel</label><select id="validationPanel" data-panel></select></div>
@@ -171,6 +180,11 @@ summary{cursor:pointer;color:#9bc8ff}button[aria-pressed=true]{border-color:#e0d
               <div class="gradient-table"><table><thead><tr><th>Panels · connector</th><th>Contact</th><th>Centers</th><th>Independent</th><th>Midpoints</th><th>Last run · wire</th></tr></thead><tbody id="facingColorTable"></tbody></table></div>
             </details>
           </div>
+          <details id="advancedExample" class="observation-example" hidden>
+            <summary>What you might see on the wall</summary>
+            <figure><img alt=""><figcaption></figcaption></figure>
+            <p><a href="docs/examples/hexagon-wave.html" target="_blank" rel="noopener">Open the geometric wave example</a></p>
+          </details>
           <details>
             <summary>Transport and addressing</summary>
             <div class="row">

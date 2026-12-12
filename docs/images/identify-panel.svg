@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="235" viewBox="0 0 640 235" role="img" aria-labelledby="title description" font-family="system-ui, sans-serif">
+<title id="title">Panel identification expectations</title>
+<desc id="description">In the first pair only the selected panel number two is lit. In the second pair the wrong panel number one is lit.</desc>
+<defs></defs>
+<rect width="640" height="235" rx="16" fill="#141b28"/>
+<polygon points="0,-60 52,-30 52,30 0,60 -52,30 -52,-30" transform="translate(112 114)" fill="#263248" stroke="#9babc8" stroke-width="2"/><polygon points="0,-60 52,-30 52,30 0,60 -52,30 -52,-30" transform="translate(223 114)" fill="#209459" stroke="#9babc8" stroke-width="2"/>
+<polygon points="0,-60 52,-30 52,30 0,60 -52,30 -52,-30" transform="translate(417 114)" fill="#209459" stroke="#9babc8" stroke-width="2"/><polygon points="0,-60 52,-30 52,30 0,60 -52,30 -52,-30" transform="translate(528 114)" fill="#263248" stroke="#9babc8" stroke-width="2"/>
+<g fill="#f3f7ff" font-size="24" font-weight="650" text-anchor="middle"><text x="112" y="122">1</text><text x="223" y="122">2</text><text x="417" y="122">1</text><text x="528" y="122">2</text></g>
+<text x="167" y="212" text-anchor="middle" fill="#f0f5ff" font-size="20">Expected</text>
+<text x="472" y="212" text-anchor="middle" fill="#f0f5ff" font-size="20">Wrong panel</text>
+</svg>

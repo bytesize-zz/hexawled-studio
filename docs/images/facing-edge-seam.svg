@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="235" viewBox="0 0 640 235" role="img" aria-labelledby="title description" font-family="system-ui, sans-serif">
+<title id="title">Facing colors and a visible seam</title>
+<desc id="description">Two small hexagons show matching turquoise sections at their shared edge. A second pair shows a dark physical seam between two matching turquoise edges.</desc>
+<defs><linearGradient id="leftGlow"><stop stop-color="#405b9f"/><stop offset="1" stop-color="#44eada"/></linearGradient>
+<linearGradient id="rightGlow"><stop stop-color="#44eada"/><stop offset="1" stop-color="#37945d"/></linearGradient></defs>
+<rect width="640" height="235" rx="16" fill="#141b28"/>
+<polygon points="0,-60 52,-30 52,30 0,60 -52,30 -52,-30" transform="translate(104 113)" fill="#29618b" stroke="#9babc8" stroke-width="2"/><polygon points="0,-60 52,-30 52,30 0,60 -52,30 -52,-30" transform="translate(213 113)" fill="#278773" stroke="#9babc8" stroke-width="2"/>
+<path d="M104 113l52-30v60Z M213 113l-52-30v60Z" fill="#44eada"/>
+<polygon points="0,-60 52,-30 52,30 0,60 -52,30 -52,-30" transform="translate(426 113)" fill="url(#leftGlow)" stroke="#9babc8" stroke-width="2"/><polygon points="0,-60 52,-30 52,30 0,60 -52,30 -52,-30" transform="translate(541 113)" fill="url(#rightGlow)" stroke="#9babc8" stroke-width="2"/>
+<path d="M483 77v72" stroke="#080f1c" stroke-width="10"/>
+<text x="158" y="207" text-anchor="middle" fill="#f0f5ff" font-size="20">Matching target colors</text>
+<text x="483" y="207" text-anchor="middle" fill="#f0f5ff" font-size="20">Physical seam still visible</text>
+</svg>
